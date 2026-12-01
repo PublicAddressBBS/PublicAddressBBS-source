@@ -1,0 +1,11 @@
+/archives/
+/extracted/
+/toolchain/
+/INDEX.md
+/cross-build/out/
+*.qcow2
+*.qcow
+*.iso
+*.utm/
+*.tmp
+.DS_Store

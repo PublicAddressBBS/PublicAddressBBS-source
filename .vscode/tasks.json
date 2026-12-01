@@ -1,0 +1,41 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Public Address: Build and deploy",
+      "type": "process",
+      "command": "pwsh",
+      "args": [
+        "-NoProfile",
+        "-File",
+        "${workspaceFolder}/cross-build/Build-Deploy.ps1"
+      ],
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": {
+        "owner": "pa-fpc",
+        "fileLocation": ["relative", "${workspaceFolder}/modules/ported"],
+        "pattern": {
+          "regexp": "^(.+?)\\((\\d+),(\\d+)\\)\\s+(Error|Fatal|Warning):\\s+(.*)$",
+          "file": 1,
+          "line": 2,
+          "column": 3,
+          "severity": 4,
+          "message": 5
+        }
+      },
+      "runOptions": { "instanceLimit": 1 }
+    },
+    {
+      "label": "Public Address: Build only",
+      "type": "process",
+      "command": "pwsh",
+      "args": [
+        "-NoProfile",
+        "-File",
+        "${workspaceFolder}/cross-build/Build-Deploy.ps1",
+        "-BuildOnly"
+      ],
+      "problemMatcher": []
+    }
+  ]
+}

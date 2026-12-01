@@ -1,0 +1,42 @@
+{
+  "activeTarget": "local-dev",
+  "sharedInputs": [
+    "modules/ported/BBSHeaders.pas",
+    "cross-build/module-entry.S",
+    "cross-build/module.ld",
+    "cross-build/Pack-Module.ps1"
+  ],
+  "modules": [
+    {
+      "name": "Pause",
+      "buildScript": "cross-build/Build-PascalModule.ps1",
+      "arguments": { "Module": "Pause" },
+      "inputs": [
+        "modules/ported/Pause.p",
+        "modules/resources/Pause.xinf"
+      ],
+      "artifact": "cross-build/out/pause/Pause.bin"
+    },
+    {
+      "name": "Quit",
+      "buildScript": "cross-build/Build-PascalModule.ps1",
+      "arguments": { "Module": "Quit" },
+      "inputs": [
+        "modules/ported/Quit.p",
+        "modules/resources/Quit.xinf"
+      ],
+      "artifact": "cross-build/out/quit/Quit.bin"
+    }
+  ],
+  "targets": {
+    "local-dev": {
+      "transport": "guest-http",
+      "port": 18082,
+      "timeoutSeconds": 120
+    },
+    "staging-folder": {
+      "transport": "folder",
+      "path": "cross-build/out/staging"
+    }
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "files.associations": {
+    "*.p": "objectpascal"
+  },
+  "files.exclude": {
+    "cross-build/out": true
+  },
+  "search.exclude": {
+    "cross-build/out": true
+  },
+  "[objectpascal]": {
+    "editor.formatOnSave": false
+  },
+  "fpctoolkit.env.FPCTARGET": "embedded",
+  "fpctoolkit.env.FPCTARGETCPU": "m68k",
+  "fpctoolkit.mcp.enabled": false,
+  "fpctoolkit.lsp.initializationOptions.checkSyntax": true,
+  "fpctoolkit.lsp.initializationOptions.publishDiagnostics": true,
+  "fpctoolkit.lsp.initializationOptions.includeWorkspaceFoldersAsUnitPaths": true
+}

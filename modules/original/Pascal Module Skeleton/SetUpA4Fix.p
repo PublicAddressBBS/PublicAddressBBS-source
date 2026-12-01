@@ -1,0 +1,1 @@
+unit SetUpA4Fix;interface	procedure PushA4;	inline		$2F0C;	{move.l a4, -(a7)}	procedure PopA4;	inline		$285F;	{move.l a4, -(a7)}	procedure RememberA4First;	inline		$2842;	{move.l d2, a4}	procedure FixUnloadA4;		{Call this after any call to UnloadA4Seg}	inline		$548F;	{addq #4, A7}implementationend.
