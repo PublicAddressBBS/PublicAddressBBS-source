@@ -1,46 +1,88 @@
-# Public Address development on Windows
+# Compiling and deploying Public Address modules
 
-Open the workspace in Visual Studio Code and edit [Pause.p](../modules/ported/Pause.p) or [Quit.p](../modules/ported/Quit.p). The working copies use UTF-8 and the archived source lives in [modules/original](../modules/original/). FreePascal Toolkit runs the Pascal language server. The working copies declare MacPas mode for the editor. The Windows build defines `PA_CROSS` to use the Free Pascal embedded 68K build with the Public Address calling convention adapters.
+## Set up a fresh Windows checkout
 
-## Prerequisites
-
-- Windows with PowerShell 7. Install VS Code with `winget install --id Microsoft.VisualStudioCode --exact` and accept the workspace recommendation for FreePascal Toolkit.
-- [GNU m68k-elf 9.2.1](https://github.com/ddraig68k/m68k-elf-toolchain/releases/tag/2020508) and a Free Pascal 3.3.1 Windows-hosted m68k cross-compiler with the embedded RTL. The workstation already has these under `%LOCALAPPDATA%/PublicAddressBBS/toolchains`. The build script accepts a different root through `-Toolchains`.
-- Set FreePascal Toolkit’s user settings `fpctoolkit.env.PP` and `fpctoolkit.env.FPCDIR` to the compiler executable and Free Pascal source checkout. They are already configured on this PC.
-- For automatic Dev installation, the classic Mac guest needs the [receiver applet](../cross-build/guest/PA%20Module%20Receiver.applescript), the v0.9b9 BBS, and the Dev Modules directory.
-
-The toolchain root has this layout:
-
-```text
-gcc-9.2.1/m68k-elf/bin/
-fpc-3.3.1/m68k-compiler/ppcross68k.exe
-fpc-3.3.1/m68k-rtl/
-fpc-3.3.1/source-main/
-```
-
-## Build targets
-
-Press **Ctrl+Shift+B** to build and deploy. The task checks all registered modules, regardless of which file is open. It rebuilds modules whose saved inputs changed or whose output is missing, then transfers only binaries that differ from the last confirmed copy at that destination. The first run against a destination delivers its outstanding binaries. For a local build, run **Tasks: Run Task → Public Address: Build only**.
-
-Edit [targets.json](../cross-build/targets.json) to select a destination using `activeTarget` or pass `-Target` to the script. Register a module by listing its name, build script, arguments, inputs, and artifact under `modules`. Put inputs used by every module under `sharedInputs`. The shared Pascal builder currently links modules that use the supplied Public Address callbacks. Add any additional callbacks and check the module in Dev as you bring it into the build.
-
-| Target | Result |
-| --- | --- |
-| `local-dev` | The Mac OS 9 receiver downloads the MacBinary from the Windows loopback listener and installs it in the guest’s Dev Modules folder. A second guest can use a separate receiver endpoint with its own port. |
-| `staging-folder` | Copies the MacBinary into the configured Windows folder for pickup. This target completes when the file is staged. |
-
-From PowerShell:
+Open a terminal in the repository root, the folder containing `README.md` and `cross-build`. On x64 Windows, run the [development setup script](../cross-build/Install-DevEnvironment.ps1) from Windows PowerShell 5.1 or later.
 
 ```powershell
-pwsh -NoProfile -File ./cross-build/Build-Deploy.ps1
-pwsh -NoProfile -File ./cross-build/Build-Deploy.ps1 -Target staging-folder
-pwsh -NoProfile -File ./cross-build/Build-Deploy.ps1 -BuildOnly
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\cross-build\Install-DevEnvironment.ps1
 ```
 
-## Deploy and verify
+Setup reuses installed tools. It installs missing copies of Git, PowerShell 7.2 or later, and VS Code through WinGet, then checks for the FreePascal Toolkit extension. Windows App Installer supplies WinGet. The execution policy in the command applies to this process. [Microsoft WinGet documentation](https://learn.microsoft.com/en-us/windows/package-manager/winget/install)
 
-The [Mac OS 9 receiver](../cross-build/guest/PA%20Module%20Receiver.applescript) runs as a stay-open AppleScript applet. For another guest, set its `broker` and Dev Modules path, save the applet with **Stay Open**, and match the broker port in the selected target. The Windows listener binds to loopback. The guest connects to it at `10.0.2.2`.
+The [Pascal toolchain installer](../cross-build/Install-PascalToolchain.ps1) downloads checksum-pinned archives for Apple's MPW Pascal 3.3.3, the Windows MPW runner, assembler, linker, Universal Interfaces, and packaging tools. Setup finishes by running **Build only**. On a clean checkout this produces 29 MacBinary packages under `cross-build/out/`, one for each recovered module plus WinHello. You can rerun setup after an interrupted installation.
 
-The receiver decodes MacBinary to preserve Finder metadata and the resource fork. It backs up the previous module under `Dev:Module Rollback` in a folder identified by the build ID. Reload Dev Public Address before testing a replaced module if the application already has the previous build loaded.
+The build uses the compiler under `%LOCALAPPDATA%/PublicAddressBBS/toolchains/mpw-windows`. VS Code reports its errors in the Problems panel. For language-server navigation on a new PC, FreePascal Toolkit also uses a Free Pascal installation and its matching source tree. If automatic detection needs help, set `fpctoolkit.env.PP` to the Free Pascal compiler executable and `fpctoolkit.env.FPCDIR` to the source root in VS Code **User Settings**. These are already configured on the development PC.
 
-Use `git diff -- modules/ported` to review source changes before building. To verify a change in Dev, wait for deployment confirmation, reload Public Address, and test from a Telnet client at `127.0.0.1:2323`. Keep the previous module until that test passes.
+## Edit, build, and run
+
+1. Open the repository folder in VS Code. Edit a module under `modules/ported` and save it.
+2. Press **Ctrl+Shift+B**. The default task discovers every `.p` file, builds changed modules, and deploys changed binaries. A change to a shared `.pas` or the compiler scripts causes the build to recheck all modules. Byte-identical outputs are skipped at deployment.
+3. Wait for `local-dev confirmed installation of <name>` in the task terminal. The Mac OS 9 receiver has then installed the decoded module in `Desktop:PublicAddress:Dev:Public Address ƒ:Modules`.
+4. Restart the Dev Public Address application to load the new code. Connect to the Dev BBS at `127.0.0.1:2323` on this PC. Run the menu entry or chain that calls the module's keyword.
+
+To create a module, run **Tasks: Run Task → Public Address: New module**. Enter a name of 1 to 10 letters or digits starting with a letter. The command creates a Pascal source file whose default BBS keyword is the uppercase name. Press **Ctrl+Shift+B**. The starter handles `XUserActive`, prints a greeting, and calls `PopModule`. Assign the keyword to a menu choice or chain in the BBS to expose it to callers. On this workstation, press **H** at the Dev Main Menu to run [WinHello](../modules/ported/WinHello.p). The static menu artwork does not list the H shortcut.
+
+The Pascal declaration for a module entry is `procedure MAIN(AllGlobals: AllGlobalsPtr);`. New ordinary interactive modules need only their source. To supply a different Finder filename or keyword, use a line such as `{PA filename: Welcome Screen}` or `{PA keyword: WELCOME}` in that file. The build rejects duplicate filenames and keywords. To subscribe to additional host events, add a line such as `{PA events: XInitialize, XUserActive, XDisconnect}`. For a custom module type or security flags, supply the classic `ModuleSpecsRec` as `modules/resources/<source-name>.xinf`. Recovered modules already have their original descriptors.
+
+## Connect the Mac OS 9 Dev guest
+
+The configured guest already has the receiver. For another local QEMU guest, install Public Address v0.9b9 under `Desktop:PublicAddress:Dev:Public Address ƒ`. Open the [receiver script](../cross-build/guest/PA%20Module%20Receiver.applescript) in Mac OS 9 Script Editor, confirm its Dev folder and broker address, save as a stay-open application, and launch it.
+
+| Connection | Purpose |
+| --- | --- |
+| Guest → `10.0.2.2:18082` | The receiver polls the Windows build for a package and confirms installation. |
+| Windows → `127.0.0.1:2323` | The Telnet client connects to the BBS through a QEMU port forward to guest TCP port 23. |
+
+On the first deployment to a destination, Build sends all outstanding modules. If the guest already has customized menu choices or module preferences, capture those edits before deploying. See [Keep site settings across code builds](#keep-site-settings-across-code-builds).
+
+## Build from the command line
+
+Run these commands in PowerShell 7 from the repository root.
+
+| Task | Command |
+| --- | --- |
+| Create the editable source for `Welcome` | `./cross-build/New-Module.ps1 -Name Welcome` |
+| Build changes and install in the active destination (VS Code default Build) | `./cross-build/Build-Deploy.ps1` |
+| Build changes locally (VS Code **Public Address: Build only**) | `./cross-build/Build-Deploy.ps1 -BuildOnly` |
+| Collect all MacBinary packages under `cross-build/out/staging/` | `./cross-build/Build-Deploy.ps1 -Target staging-folder` |
+| Compile Login directly and write its MacBinary and link map under `cross-build/out/login/` | `./cross-build/Build-PascalModule.ps1 -Module Login` |
+
+Each MacBinary carries the Finder name, type, creator and resource fork. In the default Build output, `Up to date` means the existing binary matches its saved build inputs. `Already deployed to local-dev` means that destination previously confirmed the same package. If Build times out waiting for installation, start the guest receiver and rerun Build.
+
+[targets.json](../cross-build/targets.json) configures the default destination and alternate destinations. Select another with `-Target` or change `activeTarget`. Each destination has its own delivery history. The receiver backs up a replaced file under `Dev:Module Rollback` and acknowledges the install. Public Address stores some sysop settings inside module resources, including Main Menu choices in `MNUK 0` and the login chain in `KEY#`. Replacing one of those module files installs the packaged settings. The backup retains the previous settings and code. After a failure, rerun Build to retry outstanding deliveries. If you restore a guest snapshot or replace the guest behind an existing endpoint, run `./cross-build/Build-Deploy.ps1 -Target local-dev -Redeploy` to reinstall every current binary. Build finishes compiling the full change set before starting any deliveries.
+
+## Keep site settings across code builds
+
+The local Dev target has a saved Main Menu resource containing its H shortcut. Build applies the saved resource after compilation. The standalone MacBinary in the staging folder retains the original menu. Site-specific resources stay on this workstation.
+
+If you change a module's settings in the running BBS, capture the updated guest module before its next replacement. Export it as MacBinary, or use its extracted resource fork. For example, after staging the current sources, run the following in PowerShell 7, substituting your exported file path.
+
+```powershell
+$python = "$env:LOCALAPPDATA/PublicAddressBBS/toolchains/mpw-windows/python/python.exe"
+& $python -B ./cross-build/mpw/site_resources.py capture './cross-build/out/staging/Main Menu.bin' './Main Menu from Dev.bin' './.pa-local/local-dev/Main Menu.json'
+```
+
+The tool records only resources that differ from the built package and always takes executable code from the build. Other modules need a settings file only when retaining a site-specific edit in their resource fork. The receiver's previous complete copy remains available in Dev's rollback folder.
+
+## Compatibility and regression checks
+
+The Windows build uses the recovered Pascal callback instructions for the BBS and Apple's classic interfaces for Toolbox calls. The compiler uses MPW's far code and far data modes so references to deferred Toolbox callbacks can be relocated alongside private variables. The packager adapts the linked segment for the BBS's movable `XTRN 42` resource while preserving the host's A5 register. Unsupported segment layouts and initializers produce a build error. The compiler emits a source-level error when a routine exceeds its branch range. For large routines, split logical sections into procedures as in [Transfers](../modules/ported/Trans.p).
+
+A variable-length `STR ` resource holds a length byte followed by that many characters. When moving it into or out of a `Str255`, copy exactly the length byte and the text. MPW can generate a 256-byte copy for a whole-string assignment. [ShowText](../modules/ported/ShowFile.p) demonstrates the bounded read and write.
+
+To reproduce the Windows checks, stage the modules as above and use a separate Windows Python 3.10+ environment with Unicorn 2.1.4 installed.
+
+```powershell
+python -m pip install unicorn==2.1.4
+$kit = "$env:LOCALAPPDATA/PublicAddressBBS/toolchains/mpw-windows"
+python cross-build/tests/check_modules.py $kit
+```
+
+For a differential run, append `--stock "<path to the extracted v0.9b9 Modules directory>"`. This directory contains the stock AppleDouble resource companions. The test compares the editable header with the archived declarations, compiles a reference to each of the 269 callbacks and checks its emitted 68K dispatch instructions, measures record layouts and packed ANSI flags, checks the resource forks, and executes the packaged 68K code through initialization, connection, two user-active calls, disconnect and shutdown. It moves the rebuilt resource between calls, invokes a saved Toolbox callback before and after relocation, and compares the BBS callbacks with the stock binary when one is available. File transfer with a peer, populated message bases and interactive dialogs require a configured BBS session for end-to-end testing.
+
+### Verified on the local Mac OS 9 guest
+
+The VS Code New module task created WinHello and the default Build compiled and delivered it alongside the 28 recovered modules. After a Dev restart, H at the main menu printed `Hello from WinHello.` and returned to the menu.
+
+The disposable Dev copy exercised a sysop login, a Telnet login and new-user prompt, the login chain, menu navigation, caller statistics, user list, paging, chat and disconnect. Feedback, Send Mail and Editor wrote a message that Email read back. Messages posted and read a message in a configured public base. Transfers opened a configured area and its list and order prompts. The LoginChain preferences test opened the dialog, selected PAUSE, closed it and reopened it. ShowText saved new ASCII and ANSI filenames and displayed both after reopening. These checks use the BBS itself. The Windows differential test covers all 28 modules under its six specified host events. Upload and download with a transfer-protocol peer require a separate end-to-end test.

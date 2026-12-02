@@ -1,0 +1,38 @@
+* Public Address invokes XTRN 42 with the original Pascal stack frame.
+* MPW's far-data instructions can address module globals without borrowing
+* the host application's A5. The packager supplies offsets from PAENTRY.
+        SEG     'Main'
+PAENTRY PROC    EXPORT
+        BRA.S   checkBase
+lastBase DC.L   0
+tableOff DC.L   0
+mainOff DC.L    0
+checkBase
+        MOVEM.L D2/A2,-(SP)
+        LEA     PAENTRY(PC),A2
+        MOVE.L  A2,D2
+        SUB.L   lastBase(PC),D2
+        BEQ.S   dispatch
+        MOVEA.L A2,A0
+        ADDA.L  tableOff(PC),A0
+nextFix MOVE.L  (A0)+,D0
+        BEQ.S   publish
+        MOVEA.L A2,A1
+        ADDA.L  D0,A1
+        ADD.L   D2,(A1)
+        BRA.S   nextFix
+publish MOVE.L  A2,lastBase-PAENTRY(A2)
+        DC.W    $A0BD           ; FlushCodeCache
+dispatch
+        MOVEA.L A2,A0
+        ADDA.L  mainOff(PC),A0
+        MOVEM.L (SP)+,D2/A2
+        JMP     (A0)
+
+* Retain the linker-generated initialization description for the packager.
+* These references are never executed.
+        IMPORT  MAIN,_DataInit
+        JSR     MAIN
+        JSR     _DataInit
+        ENDP
+        END

@@ -1,6 +1,5 @@
-unit Pause;
+unit PAPause;
 
-{$ifndef PA_CROSS}{$mode macpas}{$endif}
 {Copyright ©1992-1994, Colen Garoutte-Carson}
 {All Rights Reserved.}
 
@@ -9,15 +8,13 @@ unit Pause;
 
 interface
 uses
-	BBSHeaders;
+	ClassicSDK, BBSHeaders;
 
 procedure MAIN (AllGlobals: allGlobalsPtr);
-{$ifdef PA_CROSS}cdecl;{$endif}
 
 implementation
 
 procedure MAIN (AllGlobals: allGlobalsPtr);
-{$ifdef PA_CROSS}cdecl; public name 'pa_module_main';{$endif}
 	begin
 		with AllGlobals^ do
 			if CompatRef = CompatReference then
@@ -25,7 +22,7 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 					XUserActive:
 						begin
 							if OnlineUsers^^[ActiveEntry]^^.PauseCRs <> -1 then	{This is done so two pauses do get printed on the same line}
-								PausePrompt(concat(ANSIToken, 'P', ANSIToken, '6[PAUSE WIN-DEV]'), procs);
+								PausePrompt(concat(ANSIToken, 'P', ANSIToken, '6[PAUSE]'), procs);
 							popModule(procs);
 						end;
 				end;

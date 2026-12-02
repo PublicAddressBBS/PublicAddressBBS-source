@@ -14,6 +14,7 @@
   "fpctoolkit.env.FPCTARGET": "embedded",
   "fpctoolkit.env.FPCTARGETCPU": "m68k",
   "fpctoolkit.mcp.enabled": false,
+  "fpctoolkit.lsp.initializationOptions.fpcOptions": ["-Mmacpas"],
   "fpctoolkit.lsp.initializationOptions.checkSyntax": true,
   "fpctoolkit.lsp.initializationOptions.publishDiagnostics": true,
   "fpctoolkit.lsp.initializationOptions.includeWorkspaceFoldersAsUnitPaths": true

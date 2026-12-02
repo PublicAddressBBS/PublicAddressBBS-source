@@ -1,6 +1,5 @@
-unit Quit;
+unit PAQuit;
 
-{$ifndef PA_CROSS}{$mode macpas}{$endif}
 {Copyright ©1992-1994, Colen Garoutte-Carson}
 {All Rights Reserved.}
 
@@ -9,15 +8,13 @@ unit Quit;
 
 interface
 uses
-	BBSHeaders;
+	ClassicSDK, BBSHeaders;
 
 procedure MAIN (AllGlobals: allGlobalsPtr);
-{$ifdef PA_CROSS}cdecl;{$endif}
 
 implementation
 
 procedure MAIN (AllGlobals: allGlobalsPtr);
-{$ifdef PA_CROSS}cdecl; public name 'pa_module_main';{$endif}
 	begin
 		with AllGlobals^ do
 			if CompatRef = CompatReference then

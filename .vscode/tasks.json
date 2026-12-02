@@ -10,20 +10,25 @@
         "-File",
         "${workspaceFolder}/cross-build/Build-Deploy.ps1"
       ],
-      "group": { "kind": "build", "isDefault": true },
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
       "problemMatcher": {
-        "owner": "pa-fpc",
-        "fileLocation": ["relative", "${workspaceFolder}/modules/ported"],
+        "owner": "pa-pascal",
+        "source": "MPW Pascal",
+        "fileLocation": "absolute",
         "pattern": {
-          "regexp": "^(.+?)\\((\\d+),(\\d+)\\)\\s+(Error|Fatal|Warning):\\s+(.*)$",
+          "regexp": "^(.+)\\((\\d+)\\): (error|warning): (.+)$",
           "file": 1,
           "line": 2,
-          "column": 3,
-          "severity": 4,
-          "message": 5
+          "severity": 3,
+          "message": 4
         }
       },
-      "runOptions": { "instanceLimit": 1 }
+      "runOptions": {
+        "instanceLimit": 1
+      }
     },
     {
       "label": "Public Address: Build only",
@@ -35,7 +40,38 @@
         "${workspaceFolder}/cross-build/Build-Deploy.ps1",
         "-BuildOnly"
       ],
+      "problemMatcher": {
+        "owner": "pa-pascal",
+        "source": "MPW Pascal",
+        "fileLocation": "absolute",
+        "pattern": {
+          "regexp": "^(.+)\\((\\d+)\\): (error|warning): (.+)$",
+          "file": 1,
+          "line": 2,
+          "severity": 3,
+          "message": 4
+        }
+      }
+    },
+    {
+      "label": "Public Address: New module",
+      "type": "process",
+      "command": "pwsh",
+      "args": [
+        "-NoProfile",
+        "-File",
+        "${workspaceFolder}/cross-build/New-Module.ps1",
+        "-Name",
+        "${input:moduleName}"
+      ],
       "problemMatcher": []
+    }
+  ],
+  "inputs": [
+    {
+      "id": "moduleName",
+      "type": "promptString",
+      "description": "Pascal module name and BBS keyword (1 to 10 letters or digits, starting with a letter)"
     }
   ]
 }

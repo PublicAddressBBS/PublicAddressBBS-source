@@ -1,9 +1,9 @@
 # Module sources
 
-- [original](original/) preserves the byte-for-byte extraction of the Public Address v0.9b9 Rev A module programming kit. The Pascal files use classic Macintosh line endings and MacRoman. The kit also includes C and C++ skeletons, the original API headers, and procedure documentation.
-- [ported](ported/) contains editable UTF-8 source and the subset of the v0.9b9 module ABI needed by the Windows builds. Changes here are intended to be reviewed with normal Git diffs.
-- [resources](resources/) holds the stock `XINF 0` bytes used when packaging each ported module. The cross-build constructs the module resource fork with those bytes and the newly compiled `XTRN 42` code.
+Edit the UTF-8 Pascal in [ported](ported/). Each `.p` file is a module. Shared Pascal units have a `.pas` extension. The 28 recovered modules already have editable versions. [WinHello.p](ported/WinHello.p) is a minimal new module that prints a greeting and returns to its caller.
 
-Start with the Pascal project or skeleton in the original kit. For native THINK Pascal development, expand the original `procsdocsv0.9b9.sit` on Mac OS 9. The checked-in `.rsrc` sidecars preserve the extracted metadata in AppleDouble form. A resource fork in a separate companion file can result in a name ending in `.rsrc.rsrc`.
+[BBSHeaders.pas](ported/BBSHeaders.pas) exposes the v0.9b9 Rev A constants, types, records and callbacks to module code. Its callback instructions come directly from the [original Pascal header](original/Module%20Headers.p). [ClassicSDK.pas](ported/ClassicSDK.pas) imports the Apple Toolbox declarations the original development environment supplied. For a feature such as a new ANSI formatting helper, put the implementation in a shared Pascal unit and import it in the modules that use it. A new callback supplied by the host itself also requires a host implementation and a compatible interface version.
 
-The recovered sources are for BBS modules. The local collection has no identified source project for the Public Address host. See [archive provenance](../docs/ARCHIVES.md).
+The [original](original/) folder preserves the recovered MacRoman files and classic line endings. Each module's archived project companion ending in `.π.rsrc.rsrc` holds its original dialog, icon, menu or other resources where present. [resources](resources/) contains the recovered `XINF 0` module descriptors, including the BBS keyword and event mask. The builder preserves these resources and supplies the compiled `XTRN 42` entry point. A new source file gets a descriptor automatically.
+
+See [Compiling and deploying](../docs/COMPILING.md) for creating and running a module, and [Archive provenance](../docs/ARCHIVES.md) for the recovered releases.
