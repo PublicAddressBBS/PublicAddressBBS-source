@@ -3,7 +3,9 @@
 Pascal modules for **Public Address v1.0b4d6**, built on Windows for classic Mac
 OS. This is the supported version for both development and production.
 The source covers all 52 distinct stock implementations across 62 module files.
-The original BBS host application is required separately.
+No configured guest image is distributed with this repository. To run the BBS,
+set up your own Mac OS 9 guest and install the included
+[v1.0b4d6 distribution](archives/README.md).
 
 ## Build
 
@@ -21,11 +23,12 @@ Edit Pascal in `modules/ported`, then use the repository's terminal:
 ./build.ps1 Deploy
 ```
 
-The default destination is Dev. Add `-Target prod` for production or
+The build configuration defaults to a destination named Dev. Configure that
+destination for your own guest before deploying. Add `-Target prod` for production or
 `-Module ChatRoom` to select a module. **Ctrl+Shift+B** builds and deploys to Dev.
 Saving a file alone does not deploy it.
 
-Deploy checks the guest for missing modules and sends changed or missing files.
+Deploy checks your configured guest for missing modules and sends changed or missing files.
 Stop the destination BBS first. Start its receiver when the build asks, wait for
 completion, then restart the BBS. The receiver is started manually for each batch.
 
@@ -42,5 +45,6 @@ completion, then restart the BBS. The receiver is started manually for each batc
 `modules/original` preserves the older **v0.9b9 Rev A** source kit for reference;
 it is not built or supported as a second version.
 
-Original copyright notices remain with the recovered sources. Distribution
-archives, VM disks and detailed preservation records stay outside this repository.
+Original copyright notices remain with the recovered sources and distribution.
+VM disks, personal BBS data and detailed preservation records stay outside this
+repository.

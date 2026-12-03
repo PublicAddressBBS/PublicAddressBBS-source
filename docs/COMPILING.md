@@ -1,7 +1,8 @@
 # Building and deploying
 
-Public Address **v1.0b4d6** is the only supported host. Dev and Prod are separate
-installations of that same version. The Windows build uses MPW Pascal and keeps
+Public Address **v1.0b4d6** is the only supported host. Dev and Prod are destination
+names for separate installations you configure, not supplied virtual machines.
+The Windows build uses MPW Pascal and keeps
 Mac resource forks and Finder metadata in MacBinary packages.
 
 ## Windows setup
@@ -18,13 +19,15 @@ then builds locally. The guest need not be running. Generated files go under
 
 ## Fresh Mac OS 9 guest
 
-Install the original v1.0b4d6 distribution in either of these locations:
+Expand the included [PA-BBSv1.0b4d6.sit](../archives/PA-BBSv1.0b4d6.sit)
+with a compatible StuffIt expander in your guest. Install the distribution in
+either of these locations:
 
 - `Desktop:PublicAddress:Dev:`
 - `Desktop:PublicAddress:Prod:`
 
 The host application and `Modules` folder must be directly inside that folder.
-The distribution, Mac OS media and VM are not supplied by this repository.
+The original BBS distribution is included; Mac OS media and a VM image are not.
 Configure a MacTCP/Telnet port in Public Address for terminal access. Dev and
 Prod must use distinct listening ports if you run both simultaneously.
 The included Windows launcher forwards `localhost:2324` to guest port 24 for
@@ -49,8 +52,9 @@ Alternatively, use `-Serve` and open `http://10.0.2.2:18084/` in the guest's
 browser. Stop that bootstrap server with Ctrl+C after copying the source.
 It serves setup files only; it neither installs the BBS nor starts the receiver.
 
-The default guest address `10.0.2.2` reaches this Windows host in the configured
-local QEMU network. For a guest on another machine, supply
+The default guest address `10.0.2.2` is intended for QEMU user-mode networking
+on the same Windows host. Check your emulator's networking configuration.
+For a guest on another machine, supply
 `-BrokerAddress <Windows-address>`. Configure the destination's
 `listenAddress` to the Windows interface reachable by that guest, and use the
 same address for the optional bootstrap server's `-ListenAddress`. The default
