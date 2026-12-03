@@ -115,8 +115,8 @@ negative thread IDs passed unchanged as signed low words to host calls.
 Results are in `cross-build/out/msgnewscan/comparison.json` and
 `independent-controls.json`.
 
-Actual BBS original/rebuilt acceptance and deployment remain to be done.
-Production has not been modified by this recovery work. The required native
-check is the configured new-message scan with an unread public message,
-threaded and unthreaded areas, reader continuation/exhaustion versus quit,
-repeat scan with no new messages, and two callers with separate scan cursors.
+Actual BBS original/rebuilt acceptance and deployment pass. The paired native
+scan covers unread public messages, threaded and unthreaded areas, early Quit,
+resume, reader continuation/exhaustion, repeated no-new output and two callers
+with independent cursors. Final installed readback preserves original passive
+resources. See [native acceptance](remaining-prod-native-acceptance.md).

@@ -1,11 +1,9 @@
 # Production restoration validation
 
-This public snapshot distinguishes accepted restorations from the next batch
-still undergoing native validation. The accepted inventory is **45 distinct
-Prod implementations across 55 installed Finder files**, out of 52 stock
-implementations across 62 files. See the [module index](../dev-newmodules.md)
-for provenance, routine offsets, individual build identities and retained
-original behavior.
+The accepted inventory is **51 distinct Prod implementations across 61 installed
+Finder files**, out of 52 stock implementations across 62 files. UseModem is
+the sole deferred implementation. See the [module index](../dev-newmodules.md)
+for provenance, routine offsets, build identities and retained original behavior.
 
 ## Accepted and deployed
 
@@ -46,15 +44,21 @@ not prove exhaustive equality for every possible input. The original WriteNews
 uninitialized-header defect remains deliberately preserved, with its actual
 consumer gates traced in the [storage analysis](prod-news-header-storage-trace.md).
 
-## Six ports still pending native acceptance
+## Final six ports — accepted and deployed
 
 FileScan, Hier, MsgNewScan, SetUserDirectory, SetUserFile and Text File have
-complete Pascal implementations and passing independent offline reviews and
-original/rebuilt executable comparisons. The [independent review record](remaining-prod-independent-review.md)
-documents that evidence. They are **not included in the 45 accepted
-implementations** and have not passed the full paired native acceptance and
-installation gates. Original-only native captures do not establish replacement
-parity. UseModem remains deferred until its serial path can be tested.
+complete Pascal implementations, independent reviews, 1,855 original/rebuilt
+executable comparisons, 35 actual-host executions and eight packaging tests.
+Paired native terminal comparison passes 35 captures / 11,777 bytes without
+normalization; two callers, native preferences and live filename memory checks
+also pass. Final readback matches all six frozen Pascal builds and every original
+passive resource; temporary menu routes are removed. No identified fidelity gap
+remains in this batch. UseModem stays deferred until its serial path is testable.
+See [native acceptance](remaining-prod-native-acceptance.md),
+[independent review](remaining-prod-independent-review.md) and
+[host tracing](user-path-and-hier-host-trace.md).
+
+## Deployment receiver
 
 A URL Access Scripting type-10 guest crash interrupted native work. Receiver
 hardening replaces indefinite background polling with an explicit bounded
@@ -73,10 +77,11 @@ See the [receiver recovery evidence](receiver-deployment-recovery.md) and
 
 ## Evidence and reproducibility
 
-This summary derives from the module index and the generated workstation
-validation snapshot dated `2026-12-03T06:41:51Z`. Detailed transcripts, raw
+The retained-source batch has a generated workstation validation snapshot dated
+`2026-12-03T06:41:51Z`; the final six-module batch has its subsequent native and
+installed-readback records dated 2026-12-03. Detailed transcripts, raw
 installed readbacks, full hashes and generated results are retained locally
-under `.pa-local/prod-restoration`; the pending batch uses
+under `.pa-local/prod-restoration`; the final six-module batch uses
 `.pa-local/remaining-prod`. These are intentionally **workstation-only**, not
 GitHub download links. No private system guide, account data or credentials
 are copied here.

@@ -4,10 +4,10 @@ This repository contains recovered Pascal modules for Public Address BBS v0.9b9 
 
 Use `./cross-build/Build-Deploy.ps1 -Target prod -BuildOnly` to compile the v1.0b4d6 Pascal ports. Omit `-BuildOnly` to deploy through the guest receiver; select a validated batch with `-Module`. The [development module index](dev-newmodules.md) distinguishes accepted, installed restorations from work still under validation and records filenames, sources and test evidence.
 
-The accepted Prod inventory is **45 implementations across 55 installed files**.
-FileScan, Hier, MsgNewScan, SetUserDirectory, SetUserFile and Text File have
-Pascal builds but remain under validation. UseModem is deferred until its serial
-path can be tested. A successful build alone does not establish acceptance.
+The current Prod set contains **51 restored implementations across 61 installed
+module files**. FileScan, Hier, MsgNewScan, SetUserDirectory, SetUserFile and
+Text File are now included. UseModem remains deferred until its serial path
+can be tested.
 
 ## First build on Windows
 

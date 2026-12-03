@@ -42,12 +42,11 @@ Use `-Module 'Main Menu'` to select that Finder instance alone;
 `-Module MainMenu` selects both Main Menu and Prompt. The default VS Code task
 uses `local-dev`, so supply `-Target prod` explicitly for Prod work.
 
-Current acceptance covers 45 Prod implementations across 55 installed files.
-FileScan, Hier, MsgNewScan, SetUserDirectory, SetUserFile and Text File are
-compile-ready but still under validation; UseModem remains deferred. The
-catalog includes work in progress: building every package is not permission
-to treat every package as an accepted replacement. Select the validated batch
-when deploying.
+Current acceptance covers 51 Prod implementations across 61 installed files,
+including FileScan, Hier, MsgNewScan, SetUserDirectory, SetUserFile and Text File.
+Their normal Pascal builds passed paired executable and native comparisons,
+native preference checks and installed-resource readback. UseModem remains
+deferred until its serial path can be tested.
 
 Run `./cross-build/Build-Deploy.ps1 -Target prod` with the Prod BBS stopped. When the host is waiting to install, open **PA Prod Receiver**. On another guest, save the current receiver source as a stay-open application named **PA Prod Receiver**. Do not run Dev and Prod receivers together or put either in Startup Items. The applet uses port 18083 and replaces files in their existing folders anywhere under `Desktop:PublicAddress:Prod:Modules`. It keeps the previous Finder files with both forks under `Prod:Module Rollback`. Restart the Prod BBS after installation and deployment completion are confirmed. See the [production module index](../dev-newmodules.md) for source and acceptance status.
 
@@ -122,8 +121,8 @@ The Dev checks below describe the original Windows toolchain acceptance.
 The retained sources have since gained Prod ABI and behavior changes and are
 host-tagged accordingly; they are not automatically built for the older Dev
 host. Current Prod acceptance, including actual transfer-peer tests, is recorded
-in [dev-newmodules.md](../dev-newmodules.md). Six new ports remain under native
-validation, separately from the 45 accepted implementations.
+in [dev-newmodules.md](../dev-newmodules.md). All 51 restored Prod implementations
+are accepted and deployed; UseModem is the sole deferred stock implementation.
 
 The VS Code New module task created WinHello and the default Build compiled and delivered it alongside the 28 recovered modules. After a Dev restart, H at the main menu printed `Hello from WinHello.` and returned to the menu.
 

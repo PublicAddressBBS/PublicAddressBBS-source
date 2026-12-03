@@ -71,3 +71,7 @@ signed resource length128–255 and the empty-root overlapping move. The rebuilt
 Pascal reproduces the original defined effects. Disassembly and Ghidra C analysis
 are in `cross-build/out/remaining-selectors`; C's classic Pascal/Toolbox artifacts
 were resolved against actual instructions and machine execution.
+
+Paired native acceptance and final deployment/readback now pass. See the
+[native record](remaining-prod-native-acceptance.md) for terminal comparisons,
+preference checks, direct filename observation and preserved original defects.

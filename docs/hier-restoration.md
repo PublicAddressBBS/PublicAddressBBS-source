@@ -78,5 +78,6 @@ The first comparison pass corrected output line-ending order. Independent
 instruction review corrected the per-entry alias reset and exact Boolean
 condition gate. These were implementation discrepancies, not changes to the
 original behavior. Current result JSONs and independent review findings are
-the evidence; native original/rebuilt BBS acceptance and deployment must be
-recorded separately before this module is called restored.
+the evidence. Subsequent native original/rebuilt terminal and preference
+acceptance, deployment and final original-resource readback also pass;
+see [native acceptance](remaining-prod-native-acceptance.md).

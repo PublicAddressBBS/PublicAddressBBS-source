@@ -1,20 +1,19 @@
 # Recovered production modules
 
-Latest accepted batch: **all 25 retained-source Prod implementations across
-31 module files**, plus the three earlier preference-drawing corrections.
-Production deltas are merged into complete Pascal in `modules/ported`.
-Independent reviews, original/rebuilt executable comparisons, native functional
-and output comparisons, and installed-code/resource readback pass. All 34
-affected files are deployed through the single normal build engine. See the
-[public validation summary](docs/prod-restoration-validation.md) and the
-per-family evidence below. No identified fidelity gap remains in this batch.
-UseModem remains deferred until last.
+Latest accepted batch: **FileScan, Hier, MsgNewScan, SetUserDirectory,
+SetUserFile and Text File**. Complete Pascal, independent reviews, executable
+comparisons, paired native terminal and preference checks, and final installed
+readback pass. The tested builds are deployed through the normal engine, with
+all original passive resources restored. See the
+[native acceptance record](docs/remaining-prod-native-acceptance.md) and
+[public validation summary](docs/prod-restoration-validation.md).
+No identified fidelity gap remains in this batch. UseModem remains deferred.
 
 Detailed transcripts, installed readbacks and the generated validation report
 under `.pa-local/prod-restoration` are workstation-only evidence, excluded from
 Git. The public summary describes their scope and links the published reviews.
 
-## Current inventory — 2026-12-02
+## Current inventory — 2026-12-03
 
 Counts below come from the extracted stock Dev v0.9b9 and Prod v1.0b4d6
 module resource forks, grouped by identical XTRN bytes. They describe stock
@@ -23,7 +22,7 @@ modules, not every third-party add-on or protocol/driver in the archive collecti
 | Stock set | Module files | Distinct executable implementations | Source status |
 | --- | ---: | ---: | --- |
 | Dev v0.9b9 | 30 | 28 | All 28 have recovered/ported Pascal. SysOp Menu shares Main Menu code; System Info shares ShowText code. |
-| Prod v1.0b4d6 | 62 | 52 | 45 implementations across 55 files restored and accepted; 6 new Pascal implementations under validation; UseModem deferred. |
+| Prod v1.0b4d6 | 62 | 52 | 51 implementations across 61 files restored, accepted and deployed; UseModem deferred. |
 
 The first twenty-four restored Prod files are the seven ChatRoom modules, both IfANSI
 instances, ANSISysOpChat, SenseANSI, TelnetOut, both Message Base instances,
@@ -32,18 +31,13 @@ PickThread, Post, Post Reply and DeleteMsg. The subsequent 31 files are listed
 in the retained-source batch below. Their older Dev counterparts required
 production ABI and behavior deltas; they were not used unchanged as replacements.
 
-The seven Prod implementations outside the accepted inventory are:
-
-- FileScan, Hier, MsgNewScan, SetUserDirectory, SetUserFile, Text File and UseModem.
-
-The first six now have Pascal builds under validation; they are not yet counted
-as accepted restorations or deployed. UseModem remains deferred. The current
-pass records independent review and actual original/rebuilt execution in
-[the review record](docs/remaining-prod-independent-review.md). Captured live
-originals and offline packaging checks are in `.pa-local/remaining-prod`.
-All six built modules preserve their originals' passive resources and Finder
-identity. Native acceptance and installation remain separate gates.
-
+The final six restored files are FileScan, Hier, MsgNewScan, SetUserDirectory,
+SetUserFile and Text File. Their
+[independent review](docs/remaining-prod-independent-review.md),
+[host trace](docs/user-path-and-hier-host-trace.md) and
+[native acceptance](docs/remaining-prod-native-acceptance.md) record the evidence.
+UseModem is the only stock Prod implementation outside the accepted inventory;
+it remains deferred until its serial path can be tested.
 
 Additional configured copies share older-source counterparts: WelcomeChain
 uses LoginChain code; Display Message, Main menu text, MsgHelp and WelcomeText
@@ -668,3 +662,43 @@ substitutions; these are not blanket ANSI/whitespace normalization or a claim
 of exhaustive equality for every possible input. The original WriteNews
 uninitialized-header defect is preserved, with initialized fields and actual
 consumer gates verified in the [storage trace](docs/prod-news-header-storage-trace.md).
+
+
+## Final six Prod implementations — PASS and deployed, 2026-12-03
+
+FileScan, Hier, MsgNewScan, SetUserDirectory, SetUserFile and Text File are
+complete Pascal in `modules/ported`, built and delivered by the single normal
+engine. Source provenance, original offsets, recovered flow and fixes are in
+[FileScan](docs/filescan-restoration.md), [Hier](docs/hier-restoration.md),
+[MsgNewScan](docs/msgnewscan-restoration.md) and
+[the path setters/Text File](docs/user-path-setters-restoration.md).
+
+Independent source/fixture reviews and 1,855 original/rebuilt executable
+comparisons pass, alongside 35 actual-host executions and eight packaging tests.
+The paired live run passes 28 primary and seven second-caller captures:
+**11,777 identical bytes without normalization**. It covers directories/aliases,
+text output and EOF/reset, actual file listings and no-new scans, early message
+scan exit/resume, both threaded areas, exhaustion and independent callers.
+Native setter choosers/save and Hier edit/drag cancellation also pass.
+
+Read-only translated RAM inspection independently verifies SetUserFile changes
+the filename from empty to `Read Me` in both builds. The original uninitialized
+volume input remains preserved; different numeric stack residues are recorded,
+not called equal. Host tracing resolves the ten-character loaded-keyword clamp.
+The invalid twelve-character temporary R route is not a successful native test.
+Text abort is covered by paired executable tests; the CR-only native fixture
+reaches EOF without an intermediate pager. See the
+[native record](docs/remaining-prod-native-acceptance.md) for exact boundaries.
+
+Final readback verifies each tested Pascal code hash, exact Finder identity/path,
+and every original passive resource. The temporary Main Menu routes and Hier
+command are removed. The user-approved daily call limit of 200 is unchanged.
+
+| Installed module | XTRN 42 SHA-256 |
+| --- | --- |
+| Text File | `b298bab11e92c95d4c826d8e50d4a2a72616c3c2680c4b118099ecf80dd1cbcb` |
+| MsgNewScan | `4f7bbf7057e8f281415841dca29f27e991e2586140dede1200a37c8be397ab05` |
+| FileScan | `5900d9498c30e1e27a43eea064c7a6cf592fffffe3f0eb530c66cc0e999bfc19` |
+| Hier | `351dddc7b6f2e819885f623b67f489b08ce4aca1d9df068fa827a51920d3609a` |
+| SetUserDirectory | `9b68cc310fb5d17e3568109e79213e5ea7d5f1043911bba1d17e396d6be9dc14` |
+| SetUserFile | `82a83f7c6d9e43234d04459e4672f869746f19c9e423cb533036f5347d67afbe` |

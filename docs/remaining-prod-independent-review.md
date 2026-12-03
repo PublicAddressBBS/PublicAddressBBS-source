@@ -1,8 +1,9 @@
 # Remaining Prod restoration: independent review record
 
-The six Pascal implementations and offline validation are complete. These
-reviews do not claim native acceptance or deployment. Production remains on
-its captured originals for these six modules until the native comparison pass.
+The six Pascal implementations and offline validation are complete. This
+document records source and executable review; subsequent paired native
+acceptance and final deployment/readback also pass, recorded separately in
+[the native acceptance record](remaining-prod-native-acceptance.md).
 
 ## FileScan
 
@@ -77,4 +78,4 @@ unchanged during the run. All six Finder names/type/creator values and passive
 resource sets match the captured originals; each executable comes from Pascal.
 See [.pa-local/remaining-prod/validation-report.md](../.pa-local/remaining-prod/validation-report.md)
 and its structured offline-validation.json for exact suites and frozen hashes.
-Native comparison and installed readback remain separate acceptance gates.
+Both later gates pass; see the linked native acceptance record for their separate evidence.

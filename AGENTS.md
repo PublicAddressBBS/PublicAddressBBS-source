@@ -163,13 +163,21 @@ area remain available. Original empty News files were restored and test news
 backed up; temporary services and extra windows were closed. No Git commit
 or push was performed for this batch.
 
-FileScan, Hier, MsgNewScan, SetUserDirectory, SetUserFile and Text File now
-have complete Pascal builds and independent reviews. The final offline run
-passed 1,855 original/rebuilt comparisons, 35 actual-host executions and eight
-packaging tests. They remain pending native acceptance and deployment; do not
-count them as restored until the original/rebuilt native comparisons and
-installed-resource readback pass. UseModem is still explicitly deferred until
-last. See dev-newmodules.md and docs/remaining-prod-independent-review.md.
+FileScan, Hier, MsgNewScan, SetUserDirectory, SetUserFile and Text File are
+restored in complete Pascal, independently reviewed, accepted and deployed.
+The final offline run passed 1,855 original/rebuilt comparisons, 35 actual-host
+executions and eight packaging tests. Native comparison passes 35 captures /
+11,777 exact bytes without normalization, including two callers. Native setter
+choosers/save, Hier edit/drag cancellation and translated live-RAM filename
+comparisons also pass. Final readback matches all six tested code hashes and
+every original passive resource; temporary menu routes and Hier R are removed.
+The original uninitialized-volume defect remains documented and preserved;
+undefined numeric residues are not claimed equal. Host tracing resolves the
+ten-character runtime keyword clamp. See dev-newmodules.md and
+docs/remaining-prod-native-acceptance.md. Accepted Prod inventory is now
+51 implementations across 61 files. UseModem is the sole remaining stock
+implementation and is still explicitly deferred until its serial path can
+be tested. The approved daily call limit remains 200.
 
 Deployment receivers must not run automatically at boot. Both old receiver
 Startup Items aliases were moved to Desktop:Disabled Receiver Startup after

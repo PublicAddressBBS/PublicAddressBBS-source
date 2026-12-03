@@ -28,3 +28,7 @@ changes on pop, call ordering, packet values and complete passive resources.
 Independent source review, native before/after acceptance and deployment are
 tracked by the batch report; executable comparison alone does not establish
 live acceptance.
+
+Paired native acceptance and final deployment/readback now pass. See the
+[native record](remaining-prod-native-acceptance.md) for terminal comparisons,
+preference checks, direct filename observation and preserved original defects.
