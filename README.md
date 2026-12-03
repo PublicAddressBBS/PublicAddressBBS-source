@@ -1,10 +1,5 @@
 # Public Address BBS
 
-The project's [standing restoration requirements](AGENTS.md) define the goal:
-complete, documented Pascal replacements with like-for-like legacy behavior,
-built through one engine and validated against the originals and the live BBS.
-Pseudocode and original-only tests are intermediate recovery work.
-
 This repository contains recovered Pascal modules for Public Address BBS v0.9b9 Rev A and v1.0b4d6, their original project resources, and a Windows build that produces classic Mac modules. The local Mac OS 9 guest contains both the Dev BBS and the v1.0b4d6 Prod BBS.
 
 Use `./cross-build/Build-Deploy.ps1 -Target prod -BuildOnly` to compile the v1.0b4d6 Pascal ports. Omit `-BuildOnly` to deploy through the guest receiver; select a validated batch with `-Module`. The [development module index](dev-newmodules.md) distinguishes accepted, installed restorations from work still under validation and records filenames, sources and test evidence.
