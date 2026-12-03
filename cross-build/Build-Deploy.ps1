@@ -5,11 +5,13 @@ param(
     [Alias('Module')][string[]]$SelectedModules,
     [string]$Toolchains = (Join-Path $env:LOCALAPPDATA 'PublicAddressBBS/toolchains'),
     [switch]$BuildOnly,
+    [switch]$StatusOnly,
     [switch]$Redeploy
 )
 
 $ErrorActionPreference = 'Stop'
 if ($BuildOnly -and $Redeploy) { throw '-Redeploy requires a deployment target' }
+if ($StatusOnly -and ($BuildOnly -or $Redeploy)) { throw '-StatusOnly cannot build or redeploy' }
 $workspace = Split-Path -Parent $PSScriptRoot
 $settings = Get-Content -Raw -LiteralPath $Config | ConvertFrom-Json -AsHashtable
 if (!$Target) { $Target = $settings.activeTarget }
@@ -23,7 +25,7 @@ function Send-Response($stream, [int]$status, [string]$type, [byte[]]$body) {
     $stream.Write($body)
 }
 
-function Publish-Module([string]$name, [string]$artifact, [switch]$Complete) {
+function Publish-Module([string]$name, [string]$artifact, [string]$RelativePath, [switch]$Inspect, [switch]$Complete) {
     if ($destination.transport -eq 'folder') {
         New-Item -ItemType Directory -Path $folder -Force | Out-Null
         $output = Join-Path $folder "$name.bin"
@@ -43,8 +45,9 @@ function Publish-Module([string]$name, [string]$artifact, [switch]$Complete) {
 
     $buildId = [guid]::NewGuid().ToString('N')
     $ascii = [Text.Encoding]::ASCII
-    $payload = if (!$Complete) { [IO.File]::ReadAllBytes($artifact) }
+    $payload = if (!$Complete -and !$Inspect) { [IO.File]::ReadAllBytes($artifact) }
     if ($Complete) { Write-Host "Waiting for $Target to receive deployment completion…" }
+    elseif ($Inspect) { Write-Host "Checking installed module on ${Target}: $name" }
     else { Write-Host "Waiting for $Target to install $name…" }
     $deadline = [DateTime]::UtcNow.AddSeconds([int]$destination.timeoutSeconds)
     $servedJob = $false
@@ -69,20 +72,34 @@ function Publish-Module([string]$name, [string]$artifact, [switch]$Complete) {
                 if (!$reader.ReadLine()) { break }
             }
             switch -CaseSensitive ($path) {
+                "/ready/v2/$Target/stopped" {
+                    Send-Response $stream 200 'text/plain' ($ascii.GetBytes('READY|2'))
+                    if (!$script:receiverReady) { Write-Host "Receiver protocol 2 ready for $Target (target BBS stopped)" }
+                    $script:receiverReady = $true
+                }
                 '/job.txt' {
+                    if (!$script:receiverReady) {
+                        Send-Response $stream 400 'text/plain' ($ascii.GetBytes('Receiver protocol 2 handshake required; update and start the matching receiver.'))
+                        continue
+                    }
                     if ($Complete) {
                         Send-Response $stream 200 'text/plain' ($ascii.GetBytes('DONE'))
                         $result = 'done'
                         break
                     }
-                    Send-Response $stream 200 'text/plain' ($ascii.GetBytes("$buildId|$name"))
+                    $verb = if ($Inspect) { 'CHECK' } else { 'INSTALL' }
+                    Send-Response $stream 200 'text/plain' ($ascii.GetBytes("$verb|$buildId|$name|$RelativePath"))
                     $servedJob = $true
                 }
-                { !$Complete -and $_ -ceq "/artifact/$buildId.bin" } {
+                { $Inspect -and $servedJob -and $_ -cmatch "^/inventory/$buildId/(present|missing|ambiguous)$" } {
+                    Send-Response $stream 200 'text/plain' ($ascii.GetBytes('ACK'))
+                    $result = ($path -split '/')[-1]
+                }
+                { !$Complete -and !$Inspect -and $servedJob -and $_ -ceq "/artifact/$buildId.bin" } {
                     Send-Response $stream 200 'application/x-macbinary' $payload
                     $servedArtifact = $true
                 }
-                { ($servedArtifact -and $_ -ceq "/ack/$buildId/ok") -or ($servedJob -and $_ -ceq "/ack/$buildId/error") } {
+                { !$Inspect -and (($servedArtifact -and $_ -ceq "/ack/$buildId/ok") -or ($servedJob -and $_ -ceq "/ack/$buildId/error")) } {
                     Send-Response $stream 200 'text/plain' ($ascii.GetBytes('ACK'))
                     $result = ($path -split '/')[-1]
                 }
@@ -98,16 +115,24 @@ function Publish-Module([string]$name, [string]$artifact, [switch]$Complete) {
     }
     if ($result -eq 'error') { throw "$Target reported a deployment error for $name" }
     if (!$result) {
+        if (!$script:receiverReady) { throw "No protocol-2 receiver ready for $Target within $($destination.timeoutSeconds) seconds. Stop the target BBS and manually start its matching updated receiver while this host is waiting." }
+        if ($Inspect) { throw "$Target did not report installed inventory within $($destination.timeoutSeconds) seconds" }
         if ($Complete) { throw "$Target did not receive deployment completion within $($destination.timeoutSeconds) seconds; modules were acknowledged but receiver shutdown is unconfirmed" }
         throw "$Target did not confirm installation within $($destination.timeoutSeconds) seconds"
     }
     if ($Complete) { Write-Host "$Target received deployment completion"; return }
+    if ($Inspect) { return $result }
     Write-Host "$Target confirmed installation of $name ($buildId)"
 }
 
 function Get-Fingerprint($value) {
     $json = ConvertTo-Json -InputObject $value -Depth 10 -Compress
     [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($json)))
+}
+
+function Get-SourceFingerprint($module) {
+    $hashes = @($module.inputs | ForEach-Object { (Get-FileHash -LiteralPath $_).Hash })
+    Get-Fingerprint @($module.buildName, $module.unit, $shared, $hashes)
 }
 
 function Save-State {
@@ -126,7 +151,7 @@ if ($destination.transport -eq 'folder') {
     $folder = [IO.Path]::GetFullPath($destination.path, $workspace)
     $destinationKey = Get-Fingerprint @($Target, 'folder', $folder)
 } elseif ($destination.transport -eq 'guest-http') {
-    $destinationKey = Get-Fingerprint @($Target, 'guest-http', [int]$destination.port)
+    $destinationKey = Get-Fingerprint @($Target, 'guest-http', $destination.listenAddress, [int]$destination.port)
 } elseif (!$BuildOnly) {
     throw "Unsupported deployment transport: $($destination.transport)"
 }
@@ -151,8 +176,10 @@ try {
     $compilerIdentity = Join-Path $Toolchains 'mpw-windows/installed.txt'
     if (!(Test-Path -LiteralPath $compilerIdentity)) { throw 'Run cross-build/Install-PascalToolchain.ps1 first' }
     $tools = Join-Path $Toolchains 'mpw-windows'
-    & "$tools/python/python.exe" -B "$PSScriptRoot/mpw/editor.py" $tools
-    if ($LASTEXITCODE) { throw 'Failed to prepare Pascal editor interfaces' }
+    if (!$StatusOnly) {
+        & "$tools/python/python.exe" -B "$PSScriptRoot/mpw/editor.py" $tools
+        if ($LASTEXITCODE) { throw 'Failed to prepare Pascal editor interfaces' }
+    }
     $shared['compiler'] = (Get-Content -Raw -LiteralPath $compilerIdentity)
     $sharedInputs = @(
         Get-Item -LiteralPath "$PSScriptRoot/Build-PascalModule.ps1"
@@ -162,7 +189,7 @@ try {
     foreach ($file in $sharedInputs | Sort-Object FullName) {
         $shared[[IO.Path]::GetRelativePath($workspace, $file.FullName)] = (Get-FileHash -LiteralPath $file.FullName).Hash
     }
-    $targetVersion = if ($destination.hostVersion) { $destination.hostVersion } else { 'v0.9b9' }
+    $targetVersion = if ($destination.hostVersion) { $destination.hostVersion } else { throw "Target $Target must declare hostVersion" }
     $catalogJson = & "$tools/python/python.exe" -B "$PSScriptRoot/mpw/instances.py" --host $targetVersion
     if ($LASTEXITCODE) { throw 'Could not discover Pascal module instances' }
     $modules = @(($catalogJson -join "`n") | ConvertFrom-Json -AsHashtable)
@@ -175,10 +202,28 @@ try {
         $modules = @($modules | Where-Object { $_.unit -in $SelectedModules -or $_.name -in $SelectedModules })
     }
     if (!$modules.Count) { throw 'No Pascal modules found in modules/ported' }
+    if ($StatusOnly) {
+        Write-Host "Offline status for $Target; last ACK is history, not a live guest inventory or content check."
+        foreach ($module in $modules) {
+            $artifact = Join-Path $workspace $module.artifact
+            $currentHash = if (Test-Path -LiteralPath $artifact -PathType Leaf) { (Get-FileHash -LiteralPath $artifact).Hash }
+            $prior = $state.deployed[$destinationKey][$module.name]
+            $built = $state.built[$module.name]
+            $fingerprint = Get-SourceFingerprint $module
+            $buildStatus = if (!$currentHash) { 'missing' } elseif ($built.inputs -ne $fingerprint -or $built.artifact -ne $currentHash) { 'stale' } else { 'current' }
+            $hasSettings = $false
+            if ($destination.settingsDirectory) {
+                $settingsPath = [IO.Path]::GetFullPath($destination.settingsDirectory, $workspace)
+                $hasSettings = Test-Path -LiteralPath (Join-Path $settingsPath "$($module.name).json") -PathType Leaf
+            }
+            $deploymentStatus = if (!$prior) { 'no acknowledgement' } elseif ($hasSettings) { 'settings: check during deploy' } elseif (!$currentHash -or $prior -ne $currentHash) { 'different artifact' } elseif ($buildStatus -ne 'current') { 'build required' } else { 'current artifact acknowledged (history only)' }
+            [pscustomobject]@{ Module = $module.name; Build = $buildStatus; Deployment = $deploymentStatus; LastAcknowledgedSHA256 = $prior; ArtifactSHA256 = $currentHash }
+        }
+        return
+    }
     foreach ($group in ($modules | Group-Object unit)) {
         $first = $group.Group[0]
-        $hashes = @($first.inputs | ForEach-Object { (Get-FileHash -LiteralPath $_).Hash })
-        $fingerprint = Get-Fingerprint @($first.buildName, $first.unit, $shared, $hashes)
+        $fingerprint = Get-SourceFingerprint $first
         $needsBuild = $false
         foreach ($module in $group.Group) {
             $artifact = Join-Path $workspace $module.artifact
@@ -226,6 +271,20 @@ try {
         $module.deliveryPath = $artifact
         $module.deliveryHash = $hash
     }
+    # An old ACK cannot establish that the module still exists. Query the guest
+    # before deciding to skip anything, even when all local hashes match.
+    $script:receiverReady = $false
+    if ($destination.transport -eq 'guest-http') {
+        $listenAddress = if ($destination.listenAddress) { [Net.IPAddress]::Parse($destination.listenAddress) } else { [Net.IPAddress]::Loopback }
+        $listener = [Net.Sockets.TcpListener]::new($listenAddress, [int]$destination.port)
+        $listener.Start()
+        Write-Host "Host listening on port $($destination.port). Stop the $Target BBS, then manually start the matching protocol-2 receiver."
+        foreach ($module in $modules) {
+            $module.installed = Publish-Module -name $module.name -RelativePath $module.relativePath -Inspect
+            if ($module.installed -eq 'ambiguous') { throw "Multiple installed copies of '$($module.name)' found; reconcile the paths before deployment." }
+        }
+        Write-Host 'Inventory checks presence from the first CHECK snapshot of this receiver session; INSTALL checks paths again. Guest content is not cryptographically verified. Use -Redeploy to replace existing files deliberately.'
+    }
     $pending = @()
     foreach ($module in $modules) {
         $name = $module.name
@@ -238,24 +297,18 @@ try {
                 (Get-FileHash -LiteralPath $staged).Hash
             }
         }
-        if (!$Redeploy -and $deployedHash -eq $hash) {
+        if (!$Redeploy -and $deployedHash -eq $hash -and (!$listener -or $module.installed -eq 'present')) {
             Write-Host "Already deployed to ${Target}: $name"
             continue
         }
         $pending += $module
     }
-    if (!$pending.Count) { return }
-    # One listening socket covers the complete batch, including state saves.
-    # Start only after compilation and destination resource packaging succeed.
-    if ($destination.transport -eq 'guest-http') {
-        $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, [int]$destination.port)
-        $listener.Start()
-    }
+    # The same listener remains open across inventory, replacement and DONE.
     foreach ($module in $pending) {
         $name = $module.name
         $artifact = $module.deliveryPath
         $hash = $module.deliveryHash
-        Publish-Module $name $artifact
+        Publish-Module -name $name -artifact $artifact -RelativePath $module.relativePath
         $state.deployed[$destinationKey][$name] = $hash
         Save-State
     }

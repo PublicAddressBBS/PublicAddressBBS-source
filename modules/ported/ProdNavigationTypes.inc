@@ -1,4 +1,4 @@
-{v1.0b4d6 ABI view. Deliberately local: the archived SDK remains usable by Dev.
+{v1.0b4d6 ABI view. Deliberately local: historical SDK declarations remain unchanged.
  Byte gaps are packed; named members start at the original host offsets.}
 type
  PNPrompt = record

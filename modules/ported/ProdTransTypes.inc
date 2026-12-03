@@ -9,7 +9,7 @@ type
     beforeFiles: packed array[286..319] of Byte;
     Files: array[1..1] of FilesRec;
   end;
-  {Production transfer ABI. The archived Dev SDK remains unchanged.
+  {Production transfer ABI. The historical compatibility SDK remains unchanged.
   Folder access belongs to the folder record; transfer permissions remain in
   the transfer configuration. Byte flags are explicit to avoid MPW bit packing.}
   PTAccept = record

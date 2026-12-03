@@ -9,12 +9,14 @@
       "timeoutSeconds": 120
     },
     "local-dev": {
+      "hostVersion": "v1.0b4d6",
       "transport": "guest-http",
       "port": 18082,
       "settingsDirectory": ".pa-local/local-dev",
       "timeoutSeconds": 120
     },
     "staging-folder": {
+      "hostVersion": "v1.0b4d6",
       "transport": "folder",
       "path": "cross-build/out/staging"
     }

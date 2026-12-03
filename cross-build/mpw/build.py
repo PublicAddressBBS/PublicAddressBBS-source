@@ -9,32 +9,20 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from resources import Resource, apple_double_fork, macbinary, read_fork
+from resources import Resource
 from segment import standalone
 from instances import validate_name, passive_resources, package_instances
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCES = ROOT / "modules/ported"
-ORIGINAL = ROOT / "modules/original"
 PASCAL_NAME = re.compile(r"[A-Za-z][A-Za-z0-9]{0,26}")
 FINDER_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ()-]{0,30}")
-
-
-def companion(unit):
-    suffix = ".\u03c0.rsrc.rsrc"
-    matches = [p for p in ORIGINAL.glob("*" + suffix)
-               if re.sub(r"[^a-z0-9]", "", p.name[:-len(suffix)].lower()) == unit.lower()]
-    if len(matches) > 1:
-        raise ValueError(f"Ambiguous archived project for {unit}")
-    return matches[0] if matches else None
 
 
 def info_for(unit, source):
     explicit = ROOT / "modules/resources" / (unit + ".xinf")
     if explicit.exists():
         return explicit.read_bytes()
-    if companion(unit):
-        raise ValueError(f"Missing recovered module metadata: modules/resources/{unit}.xinf")
     keyword = re.search(r"^\{PA keyword: ([A-Za-z0-9?]{1,10})\}$", source, re.M)
     value = (keyword[1] if keyword else unit).upper().encode("ascii")
     if len(value) > 10:
@@ -89,12 +77,13 @@ def build(unit, name, out, toolchain):
     annotation = re.search(r'^\{PA filename: (.+)\}$', source, re.M)
     name = name or (annotation[1] if annotation else unit)
     validate_name(name)
-    project = companion(unit)
+    if not re.search(r'^\{PA host: v1\.0b4d6\}$', source, re.M):
+        raise ValueError('Module must explicitly target v1.0b4d6')
     template = ROOT / "modules/resources" / (unit + ".rsrc")
     if template.is_file():
         resources = passive_resources(template)
     else:
-        resources = read_fork(apple_double_fork(project.read_bytes())) if project else {}
+        resources = {}
     key = (b'XINF', 0)
     previous = resources.get(key)
     info = previous.data if template.is_file() and previous else info_for(unit, source)

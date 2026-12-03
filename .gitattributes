@@ -5,3 +5,4 @@
 *.rsrc binary
 *.xinf binary
 /modules/original/** binary
+/modules/original/README.md text

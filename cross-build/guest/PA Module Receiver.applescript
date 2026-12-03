@@ -1,5 +1,8 @@
 property broker : "http://10.0.2.2:18082"
-property pollSeconds : 5
+property configuredBroker : ""
+property receiverReady : false
+property inventoryEntries : missing value
+property pollSeconds : 1
 property receiverBusy : false
 property receiverFinished : false
 property helperOwned : false
@@ -17,6 +20,8 @@ on run
     if sessionStarted then return
     set sessionStarted to true
     set receiverBusy to false
+    set receiverReady to false
+    set inventoryEntries to missing value
     set receiverFinished to false
     set helperOwned to false
     set transportFailed to false
@@ -79,13 +84,17 @@ on pollJob()
         set prodReceiver to (name of (info for (path to me))) contains "Prod"
         set rootPath to ((path to desktop folder) as string) & "PublicAddress:"
         if prodReceiver then
+            set targetName to "prod"
             set broker to "http://10.0.2.2:18083"
             set devPath to rootPath & "Prod:"
             set modulesPath to devPath & "Modules:"
         else
+            set targetName to "local-dev"
+            set broker to "http://10.0.2.2:18082"
             set devPath to rootPath & "Dev:"
-            set modulesPath to devPath & "Public Address " & (ASCII character 196) & ":Modules:"
+            set modulesPath to devPath & "Modules:"
         end if
+        if configuredBroker is not "" then set broker to configuredBroker
         set modulesFolder to modulesPath as alias
         set receiverFolder to my ensureFolder(devPath as alias, "Deploy Receiver")
         set sessionLog to (receiverFolder as string) & "session.txt"
@@ -97,8 +106,14 @@ on pollJob()
         repeat with receiverName in {"PA Module Receiver", "PA Prod Receiver"}
             if (receiverName as string) is not ownName and processNames contains (receiverName as string) then error "Quit the other PA receiver before deployment."
         end repeat
+        my requireStopped(devPath)
+        if not receiverReady then
+            set readyFile to my downloadTo("/ready/v2/" & targetName & "/stopped", (receiverFolder as string) & "ready.txt", false)
+            if (read readyFile) is not "READY|2" then error "Host does not support receiver protocol 2 or the selected target."
+            set receiverReady to true
+        end if
         set jobFile to my downloadTo("/job.txt", (receiverFolder as string) & "job.txt", false)
-        if (get eof jobFile) > 64 then error "Oversized deployment job."
+        if (get eof jobFile) > 1024 then error "Oversized deployment job."
         set requestText to read jobFile
         if requestText is "DONE" or requestText is "NONE" then
             my writeText(sessionLog, "complete: host ended deployment session")
@@ -108,30 +123,52 @@ on pollJob()
             quit
             return
         end if
-        if (length of requestText) is less than 34 then error "Truncated deployment job."
-        if character 33 of requestText is not "|" then error "Invalid deployment job delimiter."
-        set buildID to text 1 thru 32 of requestText
-        set moduleName to text 34 thru -1 of requestText
+        set fields to my splitText(requestText, "|")
+        if (count of fields) is not 4 then error "Invalid protocol-2 deployment job."
+        set jobKind to item 1 of fields
+        if jobKind is not "CHECK" and jobKind is not "INSTALL" then error "Unknown deployment operation."
+        set buildID to item 2 of fields
+        set moduleName to item 3 of fields
+        set relativePath to item 4 of fields
+        if (length of buildID) is not 32 then error "Invalid deployment identifier length."
         if not my isSafe(buildID, "0123456789abcdef") then error "Invalid deployment identifier."
         if (length of moduleName) > 31 then error "Module name exceeds the classic filename limit."
         if not my isSafe(moduleName, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 ()-") then error "Invalid module name."
+
+        if jobKind is "CHECK" then
+            -- Snapshot the tree once, at the first CHECK of this session.
+            -- INSTALL deliberately does a fresh walk before changing anything.
+            set matches to my inventoryModuleFolders(modulesFolder, moduleName)
+            set inventoryStatus to "missing"
+            if (count of matches) is 1 then set inventoryStatus to "present"
+            if (count of matches) > 1 then set inventoryStatus to "ambiguous"
+            my downloadTo("/inventory/" & buildID & "/" & inventoryStatus, (receiverFolder as string) & "inventory-ack.txt", false)
+            set receiverBusy to false
+            return
+        end if
+        set matches to my moduleFolders(modulesFolder, moduleName)
+        if (count of matches) > 1 then error "Multiple installed copies of " & moduleName
+        if (count of matches) is 1 then
+            set modulesFolder to item 1 of matches
+        else
+            set modulesFolder to my missingModuleFolder(modulesFolder, relativePath, moduleName)
+        end if
 
         set stageRoot to my ensureFolder(receiverFolder, "Staging")
         set stageFolder to my jobFolder(stageRoot, buildID)
         set statusPath to (stageFolder as string) & "result.txt"
         set jobStatus to my readStatus(statusPath)
+        -- Reconcile a removed file even if this job previously completed.
+        tell application "Finder"
+            if not (exists file ((modulesFolder as string) & moduleName)) then set jobStatus to ""
+        end tell
 
         if jobStatus is "" then
             try
                 set backupRoot to my ensureFolder(devPath as alias, "Module Rollback")
                 set backupFolder to my jobFolder(backupRoot, buildID)
-                if prodReceiver then
-                    my requireStopped(devPath)
-                    set matches to my moduleFolders(modulesFolder, moduleName)
-                    if (count of matches) is not 1 then error "Expected one installed Prod copy of " & moduleName
-                    set modulesFolder to item 1 of matches
-                end if
-                my installModule(buildID, moduleName, stageFolder, modulesFolder, backupFolder)
+                my requireStopped(devPath)
+                my installModule(buildID, moduleName, stageFolder, modulesFolder, backupFolder, devPath)
                 set jobStatus to "ok"
             on error reasonText number errorNumber
                 my writeText((stageFolder as string) & "error.txt", (errorNumber as string) & ": " & reasonText)
@@ -177,16 +214,65 @@ on moduleFolders(parentFolder, moduleName)
     return matches
 end moduleFolders
 
-on requireStopped(prodPath)
+on inventoryModuleFolders(modulesFolder, moduleName)
+    if inventoryEntries is missing value then set inventoryEntries to my collectInventory(modulesFolder)
+    set matches to {}
+    repeat with inventoryEntry in inventoryEntries
+        if (item 1 of inventoryEntry) is moduleName then set end of matches to item 2 of inventoryEntry
+    end repeat
+    return matches
+end inventoryModuleFolders
+
+on collectInventory(parentFolder)
+    set entries to {}
+    tell application "Finder"
+        set fileNames to name of every file of folder parentFolder
+        set children to every folder of folder parentFolder
+    end tell
+    repeat with fileName in fileNames
+        set end of entries to {fileName as string, parentFolder}
+    end repeat
+    repeat with child in children
+        set entries to entries & my collectInventory(child as alias)
+    end repeat
+    return entries
+end collectInventory
+
+on requireStopped(targetPath)
     tell application "Finder"
         repeat with appProcess in (get every application process whose creator type is "PBAD")
             set appPath to ((application file of appProcess) as alias) as string
-            if appPath begins with prodPath then error "Quit the Prod BBS before replacing its modules."
+            if appPath begins with targetPath then error "Quit the target BBS before inspecting or replacing its modules."
         end repeat
     end tell
 end requireStopped
 
-on installModule(buildID, moduleName, stageFolder, modulesFolder, backupFolder)
+on splitText(inputText, delimiter)
+    set previousDelimiters to AppleScript's text item delimiters
+    set AppleScript's text item delimiters to delimiter
+    set parts to text items of inputText
+    set AppleScript's text item delimiters to previousDelimiters
+    return parts
+end splitText
+
+on missingModuleFolder(modulesFolder, relativePath, moduleName)
+    -- A missing module has no installed path to follow. Require the archive's
+    -- explicit route and validate every component before creating directories.
+    if relativePath is "" then error "Missing module has no catalog installation path: " & moduleName
+    set components to my splitText(relativePath, ":")
+    if (last item of components) is not moduleName then error "Installation path does not match module name."
+    repeat with component in components
+        if (length of (component as string)) > 31 then error "Installation path component too long."
+        if not my isSafe(component as string, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 ()-") then error "Unsafe installation path."
+    end repeat
+    set destinationFolder to modulesFolder
+    repeat with i from 1 to ((count of components) - 1)
+        set destinationFolder to my ensureFolder(destinationFolder, item i of components)
+    end repeat
+    return destinationFolder
+end missingModuleFolder
+
+on installModule(buildID, moduleName, stageFolder, modulesFolder, backupFolder, targetPath)
     set stagePath to stageFolder as string
     set modulesPath to modulesFolder as string
     set backupPath to backupFolder as string
@@ -200,7 +286,9 @@ on installModule(buildID, moduleName, stageFolder, modulesFolder, backupFolder)
         if (name of incomingFile) is not moduleName then error "The decoded filename differs from the requested module."
         if (file type of incomingFile) is not "MODU" then error "The decoded file is missing Finder type MODU."
         if (creator type of incomingFile) is not "PBAD" then error "The decoded file is missing Finder creator PBAD."
-
+        -- Download/unpacking can take time. Recheck immediately before changing
+        -- installed files, in case the target was launched while waiting.
+        my requireStopped(targetPath)
         if exists file (modulesPath & moduleName) then
             move file (modulesPath & moduleName) to folder backupPath
         end if

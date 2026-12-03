@@ -1,4 +1,4 @@
-{Production terminal-aware ANSI calls, not the older Dev declarations.}
+{Production terminal-aware ANSI calls, not the historical SDK declarations.}
 function PECurrentANSI(terminal:Ptr;procs:ProcArray):ANSIChar;inline $205F,$2068,$0350,$4E90;
 procedure PEDiffANSI(oldColor,newColor:ANSIChar;s:StringPtr;terminal:Ptr;procs:ProcArray);inline $205F,$2068,$0358,$4E90;
 function PEFixColor(color:ANSIChar;s:Str255;terminal:Ptr;procs:ProcArray):ANSIChar;inline $205F,$2068,$035C,$4E90;

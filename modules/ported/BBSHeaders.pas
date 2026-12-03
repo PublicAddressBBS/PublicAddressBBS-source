@@ -1,5 +1,10 @@
 unit BBSHeaders;
-{Version 0.9b9 REV A}
+{Historical v0.9b9 REV A declarations: compatibility foundation, not a complete
+ v1.0b4d6 SDK. Existing restored modules retain individually verified types and
+ callback signatures from this unit, plus their explicit current ABI includes.
+ Do not use its AllGlobals/UserInfo/Terminal records as current host layouts.
+ New modules use CurrentHost.inc for the supported minimal v1.0b4d6 host view.
+ Preserve these declarations unless every affected consumer has been validated.}
 
 {Copyright ©1992-1994, Colen Garoutte-Carson}
 {All Rights Reserved.}

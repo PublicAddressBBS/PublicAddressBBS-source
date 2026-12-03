@@ -8,7 +8,8 @@
       "args": [
         "-NoProfile",
         "-File",
-        "${workspaceFolder}/cross-build/Build-Deploy.ps1"
+        "${workspaceFolder}/build.ps1",
+        "Deploy"
       ],
       "group": {
         "kind": "build",
@@ -37,8 +38,8 @@
       "args": [
         "-NoProfile",
         "-File",
-        "${workspaceFolder}/cross-build/Build-Deploy.ps1",
-        "-BuildOnly"
+        "${workspaceFolder}/build.ps1",
+        "Build"
       ],
       "problemMatcher": {
         "owner": "pa-pascal",
@@ -65,6 +66,18 @@
         "${input:moduleName}"
       ],
       "problemMatcher": []
+    },
+    {
+      "label": "Public Address: Status",
+      "problemMatcher": [],
+      "args": [
+        "-NoProfile",
+        "-File",
+        "${workspaceFolder}/build.ps1",
+        "Status"
+      ],
+      "type": "process",
+      "command": "pwsh"
     }
   ],
   "inputs": [

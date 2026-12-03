@@ -8,7 +8,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from resources import macbinary, read_fork
 
 ROOT = Path(__file__).resolve().parents[2]
-MANIFEST = ROOT / 'modules/resources/instances.json'
+MANIFEST = ROOT / 'modules/resources/packages.json'
+INSTALL_PATHS = ROOT / 'modules/resources/install-paths.json'
 FINDER_NAME = re.compile(r'(?=.{1,31}$) ?[A-Za-z0-9][A-Za-z0-9 ()-]*')
 
 
@@ -33,7 +34,9 @@ def specifications(unit, name, out):
     config = manifest.get(unit, {})
     source = (ROOT / 'modules/ported' / (unit + '.p')).read_text('utf-8-sig')
     version = re.search(r'^\{PA host: ([^}\r\n]+)\}$', source, re.M)
-    version = version[1] if version else 'v0.9b9'
+    if not version or version[1] != 'v1.0b4d6':
+        raise ValueError(f'{unit} must explicitly target v1.0b4d6')
+    version = version[1]
     aliases = config.get('instances', []) if config.get('host') == version else []
     for index, instance in enumerate(aliases, 1):
         validate_name(instance['name'])
@@ -44,7 +47,7 @@ def specifications(unit, name, out):
         if instance['name'] in [item['name'] for item in result]:
             raise ValueError(f'Duplicate instance name: {instance["name"]}')
         result.append({'name': instance['name'], 'template': template,
-                       'artifact': out / f'{unit}.instance-{index}.bin'})
+                       'artifact': out / (instance['name'] + '.bin')})
     return result
 
 
@@ -77,13 +80,16 @@ def package_instances(unit, name, out, compiled_resources):
 
 def catalog(host_version):
     # Import lazily: build also uses the packaging functions in this module.
-    from build import companion, info_for
+    from build import info_for
+    if host_version != 'v1.0b4d6':
+        raise ValueError('Only Public Address v1.0b4d6 is supported')
+    paths = json.loads(INSTALL_PATHS.read_text('utf8'))
     output, names, keywords = [], set(), set()
     for path in sorted((ROOT / 'modules/ported').glob('*.p')):
         source = path.read_text('utf-8-sig')
         version = re.search(r'^\{PA host: ([^}\r\n]+)\}$', source, re.M)
-        if (version[1] if version else 'v0.9b9') != host_version:
-            continue
+        if not version or version[1] != host_version:
+            raise ValueError(f'{path.name} must explicitly target v1.0b4d6')
         unit = path.stem
         annotation = re.search(r'^\{PA filename: (.+)\}$', source, re.M)
         name = annotation[1] if annotation else unit
@@ -91,14 +97,15 @@ def catalog(host_version):
         metadata = ROOT / 'modules/resources' / (unit + '.xinf')
         inputs = [path, *([resource] if resource.is_file() else []),
                   *([metadata] if metadata.is_file() else [])]
-        project = companion(unit)
-        if project:
-            inputs.append(project)
         specs = specifications(unit, name, ROOT / 'cross-build/out' / unit.lower())
         inputs += [item['template'] for item in specs if item['template']]
         if MANIFEST.exists():
             inputs.append(MANIFEST)
         for spec in specs:
+            relative_path = paths.get(spec['name'], spec['name'])
+            if any(not part or part in ('.', '..') or '/' in part or '\\' in part
+                   for part in relative_path.split(':')) or relative_path.split(':')[-1] != spec['name']:
+                raise ValueError(f'Invalid install path for {spec["name"]}')
             template = spec['template'] or (resource if resource.is_file() else None)
             info = passive_resources(template)[b'XINF', 0].data if template else info_for(unit, source)
             validate_info(info)
@@ -109,6 +116,7 @@ def catalog(host_version):
             if keyword:
                 keywords.add(keyword.casefold())
             output.append({'unit': unit, 'name': spec['name'], 'buildName': name,
+                           'relativePath': relative_path,
                            'inputs': [str(p) for p in inputs],
                            'artifact': str(spec['artifact'].relative_to(ROOT))})
     return output

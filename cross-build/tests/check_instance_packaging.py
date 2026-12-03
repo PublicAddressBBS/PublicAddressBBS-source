@@ -37,7 +37,7 @@ class InstancePackaging(unittest.TestCase):
         sources = self.root / 'modules/ported'
         sources.mkdir()
         (sources / 'Example.p').write_text('{PA host: v1.0b4d6}\n', encoding='utf8')
-        self.manifest = self.resources / 'instances.json'
+        self.manifest = self.resources / 'packages.json'
         self.manifest.write_text(json.dumps({'Example': {
             'host': 'v1.0b4d6', 'instances': [
                 {'name': 'Second Instance', 'resources': 'second.rsrc'}]}}), encoding='utf8')
@@ -67,17 +67,16 @@ class InstancePackaging(unittest.TestCase):
     def test_one_code_two_distinct_configuration_sets(self):
         instances.package_instances('Example', 'First Instance', self.out, self.first)
         first_name, first = site_resources.unpack_module(self.out / 'Example.bin')
-        second_name, second = site_resources.unpack_module(self.out / 'Example.instance-1.bin')
+        second_name, second = site_resources.unpack_module(self.out / 'Second Instance.bin')
         self.assertEqual((first_name, second_name), ('First Instance', 'Second Instance'))
         self.assertEqual(first, self.first)
         self.assertEqual(second.pop((b'XTRN', 42)), self.code)
         self.assertEqual(second, self.second)
 
-    def test_dev_build_does_not_package_prod_aliases(self):
+    def test_unversioned_source_is_rejected(self):
         (self.root / 'modules/ported/Example.p').write_text('unit Example;\n', encoding='utf8')
-        instances.package_instances('Example', 'First Instance', self.out, self.first)
-        self.assertTrue((self.out / 'Example.bin').exists())
-        self.assertFalse((self.out / 'Example.instance-1.bin').exists())
+        with self.assertRaisesRegex(ValueError, 'explicitly target'):
+            instances.package_instances('Example', 'First Instance', self.out, self.first)
 
     def test_original_helper_resource_is_rejected(self):
         contaminated = dict(self.second)

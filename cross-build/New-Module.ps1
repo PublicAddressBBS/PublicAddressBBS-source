@@ -14,18 +14,21 @@ foreach ($info in Get-ChildItem "$root/modules/resources/*.xinf" -File) {
 }
 $source = @"
 unit PA$Name;
+{PA host: v1.0b4d6}
+{PA keyword: $Name}
 
 interface
 uses ClassicSDK, BBSHeaders;
+{`$I CurrentHost.inc}
 
-procedure MAIN(AllGlobals: AllGlobalsPtr);
+procedure MAIN(AllGlobals: CurrentHostPtr);
 
 implementation
 
-procedure MAIN(AllGlobals: AllGlobalsPtr);
+procedure MAIN(AllGlobals: CurrentHostPtr);
 begin
     with AllGlobals^ do
-        if (CompatRef = CompatReference) and (Message = XUserActive) then
+        if (Signature = CurrentHostSignature) and (Message = XUserActive) then
         begin
             SendANSIString('Hello from $Name.', true, Procs);
             DoCR(1, Procs);

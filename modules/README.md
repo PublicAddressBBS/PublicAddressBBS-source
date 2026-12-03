@@ -1,9 +1,27 @@
 # Module sources
 
-Edit the UTF-8 Pascal in [ported](ported/). Each `.p` file is a module. Shared Pascal units have a `.pas` extension. The 28 recovered modules already have editable versions. [WinHello.p](ported/WinHello.p) is a minimal new module that prints a greeting and returns to its caller.
+The supported host is **Public Address v1.0b4d6** in both Dev and Prod.
+Edit the UTF-8 Pascal in [ported](ported/). Each `.p` is a source unit;
+`.inc` files and `.pas` units provide shared interfaces and implementation.
 
-[BBSHeaders.pas](ported/BBSHeaders.pas) exposes the v0.9b9 Rev A constants, types, records and callbacks to module code. Its callback instructions come directly from the [original Pascal header](original/Module%20Headers.p). [ClassicSDK.pas](ported/ClassicSDK.pas) imports the Apple Toolbox declarations the original development environment supplied. For a feature such as a new ANSI formatting helper, put the implementation in a shared Pascal unit and import it in the modules that use it. A new callback supplied by the host itself also requires a host implementation and a compatible interface version.
+Create a module with `./cross-build/New-Module.ps1 -Name Welcome`.
+The generated source imports `CurrentHost.inc`, the verified current host
+signature, event and callback-table view. `ClassicSDK.pas` supplies classic
+Macintosh Toolbox declarations. `BBSHeaders.pas` supplies inherited SDK
+constants and callback declarations; its historical record layouts are not
+a complete v1.0b4d6 SDK. Existing modules use recovered production views
+in shared includes or local declarations. See the [FAQ](../docs/FAQ.md).
 
-The [original](original/) folder preserves the recovered MacRoman files and classic line endings. Each module's archived project companion ending in `.π.rsrc.rsrc` holds its original dialog, icon, menu or other resources where present. [resources](resources/) contains the recovered `XINF 0` module descriptors, including the BBS keyword and event mask. The builder preserves these resources and supplies the compiled `XTRN 42` entry point. A new source file gets a descriptor automatically.
+[resources](resources/) contains passive v1.0b4d6 resources. The builder compiles
+Pascal, then adds its XTRN entry to those resources. It rejects templates
+containing archived executable resources.
 
-See [Compiling and deploying](../docs/COMPILING.md) for creating and running a module, and [Archive provenance](../docs/ARCHIVES.md) for the recovered releases.
+Some current modules share code but have separate names and settings: Prompt
+uses MainMenu; WelcomeChain uses LogInChain; Main menu text, WelcomeText,
+Display Message and MsgHelp use ShowFile. Their named resources live under
+`resources/configured`; `resources/packages.json` describes the packages.
+These are current BBS modules, not alternate historical implementations.
+`resources/install-paths.json` records where missing stock modules belong.
+
+[original](original/) is the outdated v0.9b9 Rev A source kit, retained with its
+original encoding and notices. It is reference material, not a build dependency.
