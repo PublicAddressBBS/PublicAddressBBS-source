@@ -51,7 +51,10 @@ evidence. The successful checks use the established live NBD reader.
 
 Prod was restarted after restoration. Its port is waiting for connections,
 the online-user and error windows are empty, and temporary Finder windows were
-closed. No Windows desktop focus or input was taken.
+closed. A final level-1 Test User login, arrival at the restored Main Menu,
+and clean logout passed after that restart; its captures are in
+`.pa-local/usemodem/native/usemodem-final/`. No Windows desktop focus or input
+was taken.
 
 ## Validation boundary
 
