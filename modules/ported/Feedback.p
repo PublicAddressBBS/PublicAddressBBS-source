@@ -1,4 +1,6 @@
 unit PAFeedback;
+{PA host: v1.0b4d6}
+{PA filename: Feedback}
 
 {Copyright ©1992-1994, Colen Garoutte-Carson}
 {All Rights Reserved.}
@@ -13,6 +15,8 @@ uses
 procedure MAIN (AllGlobals: allGlobalsPtr);
 
 implementation
+
+{$I ProdMailABI.inc}
 
 const
 	ListBox = 1;
@@ -64,7 +68,22 @@ var
 	LastClick: longint;
 	lastClickItem: integer;
 	TheList: ListHandle;
-	tempAllGlobals: allGlobalsPtr;
+	tempAllGlobals: PMHostPtr;
+
+{THINK $02A8/$0316 builds a 256-bit set from the low words.
+ IDs above255 are unknown, except when their low word wraps into1..255.
+ The full ID is still used for the subsequent short-user-list lookup.
+ The original set constructor can overrun its scratch buffer for upper>255;
+ this helper preserves its membership result without reproducing corruption
+ of compiler-specific local scratch storage.
+ Keep this historical predicate rather than MPW's optimized LongInt range.}
+function FeedbackUserInSet(userNumber,total:LongInt):Boolean;
+var candidate:Integer;upper:LongInt;
+begin
+ candidate:=LoWord(userNumber);upper:=LoWord(total);
+ if upper<0 then upper:=upper+65536;
+ FeedbackUserInSet:=(candidate>=1) and (candidate<=255) and (candidate<=upper)
+end;
 
 procedure ChangeFDBKItem (theItem: FeedbackUserRec; WhichOne: integer);
 	begin
@@ -159,7 +178,7 @@ procedure Edit1event (item: integer; theEvent: EventRecord; theDialog: DialogPtr
 						theItem.TheUserNum := GetEBVal(theDialog, UserNum, procs);
 						ChangeFDBKItem(theItem, lastClickItem + 1);
 						SetPt(cSize, 0, lastClickItem);
-						if theItem.TheUserNum in [1..totalUsers] then
+						if FeedbackUserInSet(theItem.TheUserNum,totalUsers) then
 							s := shortUserList^^[theItem.TheUserNum].handle
 						else
 							s := '>>UNKNOWN<<';
@@ -216,7 +235,7 @@ procedure Add1event (item: integer; theEvent: EventRecord; theDialog: DialogPtr)
 {NumUsers := NumUsers + 1;}
 						x := LAddRow(1, (NumUsers - 1), TheList);
 						SetPt(cSize, 0, (NumUsers - 1));
-						if theItem.TheUserNum in [1..totalUsers] then
+						if FeedbackUserInSet(theItem.TheUserNum,totalUsers) then
 							s := shortUserList^^[theItem.TheUserNum].handle
 						else
 							s := '>>UNKNOWN<<';
@@ -341,10 +360,11 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 		err: OSErr;
 		l: longint;
 		MySendRec: SendMailRec;
+        destinationID: Integer;
 		cSize: point;
 	begin
-		with AllGlobals^ do
-			if CompatRef = CompatReference then
+		with PMHostPtr(AllGlobals)^ do
+			if CompatRef = $0100B002 then
 				begin
 					case Message of
 						XPref:
@@ -373,7 +393,7 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 												begin
 													x := LAddRow(1, (y - 1), TheList);
 													SetPt(cSize, 0, (y - 1));
-													if FeedbackUsers^^[y].theUserNum in [1..totalUsers] then
+													if FeedbackUserInSet(FeedbackUsers^^[y].theUserNum,totalUsers) then
 														s := shortUserList^^[FeedbackUsers^^[y].theUserNum].handle
 													else
 														s := '>>UNKNOWN<<';
@@ -386,7 +406,7 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 							end;
 						XInitialize:
 							begin
-								tempAllGlobals := AllGlobals;
+								tempAllGlobals := PMHostPtr(AllGlobals);
 								FeedbackUsers := FeedbackUserHand(Get1Resource('FDBK', 0));
 								NumUsers := GetHandleSize(handle(FeedbackUsers)) div sizeOf(FeedbackUserRec);
 								if NumUsers > 8 then
@@ -424,7 +444,9 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 																	AllowAnon := true;
 																	AllowFile := true;
 																end;
-															SendToModule('SEND', @MySendRec, sizeOf(SendMailRec), 'SNDM', procs);
+															{The original v1 lookup selects the first enabled SNDM module.}
+                                    if PMFindModuleByType('SNDM',destinationID,procs) then
+                                        SendToModuleByID('SEND',@MySendRec,130,destinationID,procs);
 															stage := 1000;
 														end
 													else
@@ -435,7 +457,7 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 																	MoveHHi(handle(myPrompt.autoAccepts[x]));
 																	NumToString(longint(x + 1), s);
 																	myPrompt.autoAccepts[x]^^.theChar := s[1];
-																	if FeedbackUsers^^[x].TheUserNum in [1..totalUsers] then
+																	if FeedbackUserInSet(FeedbackUsers^^[x].TheUserNum,totalUsers) then
 																		myPrompt.autoAccepts[x]^^.DisplayWord := shortUserList^^[FeedbackUsers^^[x].TheUserNum].handle
 																	else
 																		myPrompt.autoAccepts[x]^^.DisplayWord := '>>UNKNOWN<<';
@@ -482,7 +504,7 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 																	begin
 																		NumToString(longint(x + 1), s);
 
-																		if FeedbackUsers^^[x].TheUserNum in [1..totalUsers] then
+																		if FeedbackUserInSet(FeedbackUsers^^[x].TheUserNum,totalUsers) then
 																			z := shortUserList^^[FeedbackUsers^^[x].TheUserNum].handle
 																		else
 																			z := '>>UNKNOWN<<';
@@ -496,9 +518,9 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 															if NumUsers > 0 then
 																for l := 1 to NumUsers do
 																	myPrompt.allowChars := concat(myPrompt.allowChars, longcstr(l + 1));
-															myPrompt.filterInput := true;
+															myPrompt.filterInput := Chr(1);
 															SetPromptType(AutoAccept, procs);
-															myPrompt.capitalize := true;
+															myPrompt.capitalize := Chr(1);
 															myPrompt.numAuto := NumUsers + 3;
 															PromptUser(procs);
 															stage := 2;
@@ -536,7 +558,9 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 																		AllowAnon := true;
 																		AllowFile := true;
 																	end;
-																SendToModule('SEND', @MySendRec, sizeOf(SendMailRec), 'SNDM', procs);
+																{The original v1 lookup selects the first enabled SNDM module.}
+                                    if PMFindModuleByType('SNDM',destinationID,procs) then
+                                        SendToModuleByID('SEND',@MySendRec,130,destinationID,procs);
 																stage := 1000;
 															end;
 													end;

@@ -1,4 +1,5 @@
 unit PADefaults;
+{PA host: v1.0b4d6}
 
 {Copyright ©1992-1994, Colen Garoutte-Carson}
 {All Rights Reserved.}
@@ -10,9 +11,13 @@ interface
 uses
 	ClassicSDK, BBSHeaders;
 
-procedure MAIN (AllGlobals: allGlobalsPtr);
+{$I ProdNavigationTypes.inc}
+
+procedure MAIN (AllGlobals: PNGlobalsPtr);
 
 implementation
+
+{$I ProdNavigationCalls.inc}
 
 type
 	UserVarsHand = ^UserVarsPtr;
@@ -22,13 +27,13 @@ type
 			somePass: string[10];
 		end;
 
-procedure MAIN (AllGlobals: allGlobalsPtr);
+procedure MAIN (AllGlobals: PNGlobalsPtr);
 	var
 		s, z: str255;
 		l: longint;
 	begin
 		with AllGlobals^ do
-			if CompatRef = CompatReference then
+			if CompatRef = $0100B002 then
 				case Message of
 					XConnect:
 						with OnlineUsers^^[ActiveEntry]^^ do
@@ -87,7 +92,7 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 											5:
 												begin
 													doCR(1, procs);
-													InputNumber('What is your screen width [80]? ', '1234567890', 1, 120, false, true, procs);
+													PNInputNumber('What is your screen width [80]? ', '1234567890', 1, 120, false, true, procs);
 													myPrompt.numAuto := 1;
 													myPrompt.autoAccepts[1] := acceptHand(NewHandle(SizeOf(acceptRec)));
 													HNoPurge(handle(myPrompt.autoAccepts[1]));
@@ -95,6 +100,7 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 													myPrompt.autoAccepts[1]^^.theChar := CR;
 													myPrompt.autoAccepts[1]^^.DisplayWord := '80';
 													myPrompt.autoAccepts[1]^^.MakePrompt := '80';
+                            PNPreserveDimensionTails(myPrompt.autoAccepts[1]);
 													stage := 6;
 												end;
 											6:
@@ -108,7 +114,7 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 											7:
 												begin
 													doCR(1, procs);
-													InputNumber('What is your screen height [24]? ', '1234567890', 1, 120, false, true, procs);
+													PNInputNumber('What is your screen height [24]? ', '1234567890', 1, 120, false, true, procs);
 													myPrompt.numAuto := 1;
 													myPrompt.autoAccepts[1] := acceptHand(NewHandle(SizeOf(acceptRec)));
 													HNoPurge(handle(myPrompt.autoAccepts[1]));
@@ -116,6 +122,7 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 													myPrompt.autoAccepts[1]^^.theChar := CR;
 													myPrompt.autoAccepts[1]^^.DisplayWord := '24';
 													myPrompt.autoAccepts[1]^^.MakePrompt := '24';
+                            PNPreserveDimensionTails(myPrompt.autoAccepts[1]);
 													stage := 8;
 												end;
 											8:
@@ -184,7 +191,9 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 														end
 													else
 														begin
-															somePass := copy(myprompt.curPrompt, 1, 10);
+															{MPW Copy does not clamp an oversized count like the original helper.}
+if length(myprompt.curPrompt)<=10 then somePass:=myprompt.curPrompt
+else somePass := copy(myprompt.curPrompt, 1, 10);
 															stage := 44;
 														end;
 												end;

@@ -1,4 +1,5 @@
 unit PACheckEMail;
+{PA host: v1.0b4d6}
 {PA filename: Check EMail}
 
 {Copyright ©1992-1994, Colen Garoutte-Carson}
@@ -15,14 +16,16 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 
 implementation
 
+{$I ProdMailABI.inc}
+
 procedure MAIN (AllGlobals: allGlobalsPtr);
 	var
 		MsgNum, Qscan: longint;
 		theConf: ConfHand;
 		dummy: boolean;
 	begin
-		with AllGlobals^ do
-			if CompatRef = CompatReference then
+		with PMHostPtr(AllGlobals)^ do
+			if CompatRef = $0100B002 then
 				case Message of
 					XUserActive:
 						with OnlineUsers^^[ActiveEntry]^^ do
@@ -47,28 +50,23 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 											else
 												popModule(procs);
 										end;
-									1:
-										begin
-											doCR(2, procs);
-											if myprompt.curprompt = 'Y' then
-												longint(ModulePrivates^^[ModuleID]) := 3
-											else
-												longint(ModulePrivates^^[ModuleID]) := 2;
-										end;
-									2:
-										begin
-											longint(ModulePrivates^^[ModuleID]) := 0;
-											popModule(procs);
-										end;
-									3:
-										begin
-											longint(ModulePrivates^^[ModuleID]) := 0;
-											if Link(1, 0, procs) <> noErr then
-												begin
-													SendANSIString(concat(CR, LF, LF, 'There was an error linking.', CR, LF), true, procs);
-													popModule(procs);
-												end;
-										end;
+                                    1: begin
+                                        DoCR(2,procs);
+                                        if myPrompt.curPrompt='Y' then
+                                            LongInt(ModulePrivates^^[ModuleID]):=2
+                                        else begin
+                                            {Prod pops on this invocation; no deferred phase.}
+                                            LongInt(ModulePrivates^^[ModuleID]):=0;
+                                            PopModule(procs)
+                                        end
+                                    end;
+                                    2: begin
+                                        LongInt(ModulePrivates^^[ModuleID]):=0;
+                                        if Link(1,0,procs)<>noErr then begin
+                                            SendANSIString(Concat(CR,LF,LF,'There was an error linking.',CR,LF),true,procs);
+                                            PopModule(procs)
+                                        end
+                                    end;
 									otherwise
 								end;
 							end;

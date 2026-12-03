@@ -11,12 +11,13 @@ import tempfile
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from resources import Resource, apple_double_fork, macbinary, read_fork
 from segment import standalone
+from instances import validate_name, passive_resources, package_instances
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCES = ROOT / "modules/ported"
 ORIGINAL = ROOT / "modules/original"
 PASCAL_NAME = re.compile(r"[A-Za-z][A-Za-z0-9]{0,26}")
-FINDER_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 -]{0,30}")
+FINDER_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ()-]{0,30}")
 
 
 def companion(unit):
@@ -34,7 +35,7 @@ def info_for(unit, source):
         return explicit.read_bytes()
     if companion(unit):
         raise ValueError(f"Missing recovered module metadata: modules/resources/{unit}.xinf")
-    keyword = re.search(r"^\{PA keyword: ([A-Za-z0-9]{1,10})\}$", source, re.M)
+    keyword = re.search(r"^\{PA keyword: ([A-Za-z0-9?]{1,10})\}$", source, re.M)
     value = (keyword[1] if keyword else unit).upper().encode("ascii")
     if len(value) > 10:
         raise ValueError("Add a {PA keyword: SHORTNAME} line with a unique keyword of 1–10 characters")
@@ -87,15 +88,18 @@ def build(unit, name, out, toolchain):
     source = path.read_text(encoding='utf-8-sig')
     annotation = re.search(r'^\{PA filename: (.+)\}$', source, re.M)
     name = name or (annotation[1] if annotation else unit)
-    if not FINDER_NAME.fullmatch(name):
-        raise ValueError(f"Invalid classic filename {name!r}")
+    validate_name(name)
     project = companion(unit)
-    resources = read_fork(apple_double_fork(project.read_bytes())) if project else {}
+    template = ROOT / "modules/resources" / (unit + ".rsrc")
+    if template.is_file():
+        resources = passive_resources(template)
+    else:
+        resources = read_fork(apple_double_fork(project.read_bytes())) if project else {}
     key = (b'XINF', 0)
     previous = resources.get(key)
-    info = info_for(unit, source)
-    if len(info) < 36 or info[24] > 10:
-        raise ValueError("Invalid XINF 0 module information")
+    info = previous.data if template.is_file() and previous else info_for(unit, source)
+    from instances import validate_info
+    validate_info(info)
     resources[key] = Resource(*key, info, previous.name if previous else None,
                               previous.attributes if previous else 0)
     out.mkdir(parents=True, exist_ok=True)
@@ -133,11 +137,11 @@ def build(unit, name, out, toolchain):
                         '-sg Main=PASLIB,SANELIB,SANELib ' + objects + ' "{PLibraries}PasLib.o" '
                         '"{Libraries}Interface.o" "{PLibraries}SANELib.o" "{Libraries}MacRuntime.o" -o Linked')
         code = standalone((work/'Linked.rdump').read_text('utf8'), link)
-        resources[b'XTRN', 42] = Resource(b'XTRN', 42, code)
-        artifact = work/'packed.bin'
-        artifact.write_bytes(macbinary(name, resources))
+        code_name = re.search(r'^\{PA code name: ([^}\n]+)\}$', source, re.M)
+        resources[b'XTRN', 42] = Resource(b'XTRN', 42, code,
+                                          code_name[1].encode('mac_roman') if code_name else None)
         (out/(unit+'.map')).write_text(link, encoding='utf8')
-        artifact.replace(out/(unit+'.bin'))
+        package_instances(unit, name, out, resources)
     print(f"{name} built ({len(code)} code bytes, {len(resources)} resources)")
 
 

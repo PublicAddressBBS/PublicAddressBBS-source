@@ -462,7 +462,8 @@ def main():
     verify_record_sizes(args.toolchain)
     verify_shared_unit(args.toolchain)
     failures=[]
-    sources = sorted(build.SOURCES.glob('*.p'))
+    sources = sorted(p for p in build.SOURCES.glob('*.p')
+                     if '{PA host: v1.0b4d6}' not in p.read_text('utf8'))
     recovered = {build.companion(s.stem) for s in sources} - {None}
     archived = set(build.ORIGINAL.glob('*.\u03c0.rsrc.rsrc'))
     assert len(recovered) == 28 and recovered == archived, archived - recovered

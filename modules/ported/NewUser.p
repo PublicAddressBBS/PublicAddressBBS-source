@@ -1,4 +1,5 @@
 unit PANewUser;
+{PA host: v1.0b4d6}
 {PA filename: New User}
 
 {Copyright ©1992-1994, Colen Garoutte-Carson}
@@ -11,9 +12,13 @@ interface
 uses
 	ClassicSDK, BBSHeaders;
 
-procedure MAIN (AllGlobals: allGlobalsPtr);
+{$I ProdNavigationTypes.inc}
+
+procedure MAIN (AllGlobals: PNGlobalsPtr);
 
 implementation
+
+{$I ProdNavigationCalls.inc}
 
 type
 	UserVarsHand = ^UserVarsPtr;
@@ -39,9 +44,9 @@ type
 			AllowFile: boolean;
 		end;
 
-procedure MAIN (AllGlobals: allGlobalsPtr);
+procedure MAIN (AllGlobals: PNGlobalsPtr);
 	var
-		x: integer;
+		x, sendModule: integer;
 		z, s, s1: str255;
 		err: OSErr;
 		l: longint;
@@ -62,7 +67,7 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 
 	begin
 		with AllGlobals^ do
-			if CompatRef = CompatReference then
+			if CompatRef = $0100B002 then
 				case Message of
 					XConnect:
 						begin
@@ -267,7 +272,7 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 											17:
 												begin
 													doCR(1, procs);
-													InputNumber('What month were you born in (1-12)? ', '1234567890', 1, 12, false, true, procs);
+													PNInputNumber('What month were you born in (1-12)? ', '1234567890', 1, 12, false, true, procs);
 													stage := 18;
 												end;
 											18:
@@ -284,7 +289,7 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 											19:
 												begin
 													doCR(1, procs);
-													InputNumber('What day were you born on (1-31)? ', '1234567890', 1, 31, false, true, procs);
+													PNInputNumber('What day were you born on (1-31)? ', '1234567890', 1, 31, false, true, procs);
 													stage := 20;
 												end;
 											20:
@@ -301,7 +306,7 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 											21:
 												begin
 													doCR(1, procs);
-													InputNumber('What year were you born in? 19', '1234567890', 1, 99, false, true, procs);
+													PNInputNumber('What year were you born in? 19', '1234567890', 1, 99, false, true, procs);
 													stage := 22;
 												end;
 											22:
@@ -325,7 +330,7 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 											23:
 												begin
 													doCR(1, procs);
-													InputNumber('What is your screen width [80]? ', '1234567890', 1, 120, false, true, procs);
+													PNInputNumber('What is your screen width [80]? ', '1234567890', 1, 120, false, true, procs);
 													myPrompt.numAuto := 1;
 													myPrompt.autoAccepts[1] := acceptHand(NewHandle(SizeOf(acceptRec)));
 													HNoPurge(handle(myPrompt.autoAccepts[1]));
@@ -333,6 +338,7 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 													myPrompt.autoAccepts[1]^^.theChar := CR;
 													myPrompt.autoAccepts[1]^^.DisplayWord := '80';
 													myPrompt.autoAccepts[1]^^.MakePrompt := '80';
+                            PNPreserveDimensionTails(myPrompt.autoAccepts[1]);
 													stage := 24;
 												end;
 											24:
@@ -347,7 +353,7 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 											25:
 												begin
 													doCR(1, procs);
-													InputNumber('What is your screen height [24]? ', '1234567890', 1, 120, false, true, procs);
+													PNInputNumber('What is your screen height [24]? ', '1234567890', 1, 120, false, true, procs);
 													myPrompt.numAuto := 1;
 													myPrompt.autoAccepts[1] := acceptHand(NewHandle(SizeOf(acceptRec)));
 													HNoPurge(handle(myPrompt.autoAccepts[1]));
@@ -355,6 +361,7 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 													myPrompt.autoAccepts[1]^^.theChar := CR;
 													myPrompt.autoAccepts[1]^^.DisplayWord := '24';
 													myPrompt.autoAccepts[1]^^.MakePrompt := '24';
+                            PNPreserveDimensionTails(myPrompt.autoAccepts[1]);
 													stage := 26;
 												end;
 											26:
@@ -475,7 +482,9 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 															AllowAnon := false;
 															AllowFile := false;
 														end;
-													SendToModule('SEND', @MySendRec, sizeOf(SendMailRec), 'SNDM', procs);
+													{Lookup is explicit in Prod; missing sender still advances stage40.}
+if PNFindModuleByType('SNDM',sendModule,procs) then
+  SendToModuleByID('SEND',@MySendRec,130,sendModule,procs);
 													stage := 40;
 												end;
 											40:

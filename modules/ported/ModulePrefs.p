@@ -1,5 +1,6 @@
 unit PAModulePrefs;
-{PA filename: Module Prefs}
+{PA host: v1.0b4d6}
+{PA filename:  Module Prefs}
 
 {Copyright ©1992-1994, Colen Garoutte-Carson}
 {All Rights Reserved.}
@@ -11,7 +12,9 @@ interface
 uses
 	ClassicSDK, BBSHeaders;
 
-procedure MAIN (AllGlobals: allGlobalsPtr);
+{$I ProdNavigationTypes.inc}
+
+procedure MAIN (AllGlobals: PNGlobalsPtr);
 
 implementation
 
@@ -27,7 +30,7 @@ var
 	visDlg: boolean;
 	prefsDialog: dialogPtr;
 	curMod: integer;
-	tempAllGlobals: AllGlobalsPtr;
+	tempAllGlobals: PNGlobalsPtr;
 
 procedure SaveStuff;
 	var
@@ -36,9 +39,12 @@ procedure SaveStuff;
 		with tempAllGlobals^ do
 			begin
 				GetEB(prefsDialog, Keyword, @s, procs);
-				Modules^^[curMod]^^.ModuleSpecs^^.keyword := s;
+				{The original bounded copy writes only the logical length, preserving tail bytes.}
+if Length(s)>10 then s[0]:=chr(10);
+BlockMove(@s,@Modules^^[curMod]^^.ModuleSpecs^^.keyword,Length(s)+1);
 				GetEB(prefsDialog, MType, @s, procs);
-				while Length(s) < 4 do s := Concat(s, ' ');
+				{Both archived binaries copy four raw character bytes, even when the
+ type edit is shorter. Do not silently add the later source's padding fix.}
 				BlockMove(@s[1], @Modules^^[curMod]^^.ModuleSpecs^^.ModuleType, 4);
 				Modules^^[curMod]^^.ModuleSpecs^^.SecLevel := GetEBVal(prefsDialog, SL, procs);
 				Modules^^[curMod]^^.ModuleSpecs^^.Flag := GetCtlVal(prefsDialog, Flag, procs) - 1;
@@ -93,7 +99,7 @@ procedure event (item: integer; theEvent: EventRecord; theDialog: DialogPtr);
 
 	end;
 
-procedure MAIN (AllGlobals: allGlobalsPtr);
+procedure MAIN (AllGlobals: PNGlobalsPtr);
 	var
 		dummy: boolean;
 		TheMenu: MenuHandle;
@@ -101,7 +107,7 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 		s: str255;
 	begin
 		with AllGlobals^ do
-			if CompatRef = CompatReference then
+			if CompatRef = $0100B002 then
 				begin
 					case Message of
 						XInitialize:
@@ -116,7 +122,9 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 								for x := 1 to numModules do
 									begin
 										s := Modules^^[x]^^.name;
-										AppendMenu(TheMenu, s);
+										{Append a placeholder so punctuation in the name stays literal.}
+AppendMenu(TheMenu, ' ');
+SetItem(TheMenu,x,s);
 									end;
 								ChangedResource(handle(TheMenu));
 								WriteResource(handle(TheMenu));
@@ -130,7 +138,8 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 									begin
 										visDlg := true;
 										prefsDialog := GetNewDialog(128, nil, pointer(-1));
-										SetWTitle(prefsDialog, Modules^^[ModuleID]^^.name);
+										s := Modules^^[ModuleID]^^.name;
+SetWTitle(prefsDialog,s);
 										LockModule(procs);
 										dummy := BBSDialog(prefsDialog, @event, @close, @clobber, false, procs);
 										curMod := 1;

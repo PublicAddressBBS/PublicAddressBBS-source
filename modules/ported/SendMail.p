@@ -1,5 +1,6 @@
 unit PASendMail;
-{PA filename: Send Mail}
+{PA filename: SendMail}
+{PA host: v1.0b4d6}
 
 {Copyright ©1992-1994, Colen Garoutte-Carson}
 {All Rights Reserved.}
@@ -14,6 +15,7 @@ uses
 procedure MAIN (AllGlobals: allGlobalsPtr);
 
 implementation
+{$I ProdMailABI.inc}
 
 const
 	mBarHeight = $BAA;
@@ -21,16 +23,27 @@ const
 	SFSaveDisk = $214;
 
 type
+ SMTPContext=packed record
+  {Transport kind comes from SEND byte120 or SMTP address recognition.
+   The legacy Fido text parser changes only MsgHead.ToFido, not this byte.}
+  kind,active:Char; {382,383: transport selection and terminal alive}
+  phase:Integer; {384}
+  savedCaller,lastActivity:LongInt; {386,390}
+  delivered,padDelivered:Char; {394,395}
+  response:Str255; {396}
+  lineReady,padReady:Char; {652,653}
+ end;
 	UserVarsHand = ^UserVarsPtr;
 	UserVarsPtr = ^UserVars;
 	UserVars = record
 			stage: integer;
 			MsgHead: MsgHeaderRec;
-			MyProtos: ProtoIndexHand;
+			MyProtos: PMProtoHand;
 			NumProtos: integer;
 			TheFile: FilesRec;
 			AskAnon: boolean;
 			AskFile: boolean;
+            smtp:SMTPContext;
 		end;
 
 {'SEND' IMC}
@@ -49,8 +62,13 @@ type
 		end;
 
 var
+	SMTPPrefs:Handle;
 	Quit: AcceptHand;
 	List: AcceptHand;
+
+{Metrowerks string copies preserve bytes beyond the live characters.}
+procedure MailString(value:Str255;destination:Ptr;maximum:Integer);
+begin PMCopyString(@value,destination,maximum) end;
 
 function cstr (i: integer): str255;				{convert integer to string}
 	var
@@ -79,8 +97,11 @@ function WithinString (it: char; ref: string): boolean;
 		WithinString := tmp;
 	end;
 
+{$I SendMailSMTP.inc}
+
 procedure MAIN (AllGlobals: allGlobalsPtr);
 	var
+        caller:PMCallerPtr;
 		dummy, Valid, foundFirst, foundComma: boolean;
 		s, z: str255;
 		err: OSErr;
@@ -93,10 +114,11 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 		myPt: point;
 		TL: SFTypeList;
 	begin
-		with AllGlobals^ do
-			if CompatRef = CompatReference then
+		with PMHostPtr(AllGlobals)^ do
+			if CompatRef = $0100B002 then
 				begin
 					case Message of
+                        14,15: SMTPTerminalEvent(PMHostPtr(AllGlobals));
 						XInitialize:
 							begin
 								Quit := AcceptHand(NewHandle(sizeOf(AcceptRec)));
@@ -109,11 +131,14 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 								List^^.TheChar := '?';
 								List^^.DisplayWord := 'List';
 								List^^.MakePrompt := '?';
+                                SMTPPrefs:=Get1Resource('PREF',0);
+                                if SMTPPrefs=nil then begin SMTPPrefs:=NewHandleClear(256);AddResource(SMTPPrefs,'PREF',0,'') end;
 							end;
 						XShutDown:
 							begin
 								disposhandle(handle(List));
 								disposhandle(handle(Quit));
+                                if SMTPPrefs<>nil then ReleaseResource(SMTPPrefs);
 							end;
 						XConnect:
 							begin
@@ -131,18 +156,21 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 												begin
 													MsgHead.anonymous := false;
 													MsgHead.toUserNum := SendMailPtr(Incoming)^.sendTo;
-													MsgHead.toUserName := SendMailPtr(Incoming)^.sendToString;
-													MsgHead.title := SendMailPtr(Incoming)^.Title;
+													MailString(SendMailPtr(Incoming)^.sendToString,@MsgHead.toUserName,61);
+													MailString(SendMailPtr(Incoming)^.Title,@MsgHead.title,51);
 													MsgHead.toAnonymous := SendMailPtr(Incoming)^.toAnon;
 													AskAnon := SendMailPtr(Incoming)^.AllowAnon;
+													{Original $0ABC/$0AC6 reads AllowAnon for both permissions.}
 													AskFile := SendMailPtr(Incoming)^.AllowAnon;
-													MsgHead.ToFido := SendMailPtr(Incoming)^.ToFido;
+													smtp.kind:=Chr(Ptr(Incoming+120)^);
+                                MsgHead.ToFido:=smtp.kind=Chr(1);
 													MsgHead.ToFidoZone := SendMailPtr(Incoming)^.ToFidoZone;
 													MsgHead.ToFidoI := SendMailPtr(Incoming)^.ToFidoI;
 													MsgHead.ToFidoII := SendMailPtr(Incoming)^.ToFidoII;
-													if MsgHead.ToFido = false then
+													if smtp.kind=Chr(0) then
 														if MsgHead.toUserNum < 1 then
-															if MsgHead.toUserName <> '' then		{Pull out FidoNet address}
+															if WithinString('@',MsgHead.toUserName) then smtp.kind:=Chr(2)
+                                 else if MsgHead.toUserName <> '' then {Pull out FidoNet address}
 																begin
 																	b := 1;
 																	foundComma := false;
@@ -187,18 +215,18 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 																	if (Valid) and (SystemPrefs^^.ExternalMailer) then
 																		begin
 																			MsgHead.ToFido := true;
-																			MsgHead.toUserName := s;
+																			MailString(s,@MsgHead.toUserName,61);
 																		end;
 																end;
-													if MsgHead.ToFido = false then
+													if smtp.kind=Chr(0) then
 														begin
 															if (MsgHead.toUserNum < 1) and (MsgHead.toUserName = '') then
 																begin
 																	MsgHead.toUserNum := 1;
-																	MsgHead.toUserName := 'SysOp';
+																	MailString('SysOp',@MsgHead.toUserName,61);
 																	if MsgHead.title <> '' then
-																		MsgHead.title := concat(' - ', MsgHead.title);
-																	MsgHead.title := concat(ANSIToken, '6Lost Email', ANSIToken, 'P', MsgHead.title);
+																		MailString(concat(' - ', MsgHead.title),@MsgHead.title,51);
+																	MailString(concat(ANSIToken, '6Lost Email', ANSIToken, 'P', MsgHead.title),@MsgHead.title,51);
 																end;
 															if MsgHead.toUserNum < 1 then
 																begin
@@ -207,23 +235,23 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 																	else
 																		begin
 																			MsgHead.toUserNum := 1;
-																			MsgHead.toUserName := 'SysOp';
+																			MailString('SysOp',@MsgHead.toUserName,61);
 																			if MsgHead.title <> '' then
-																				MsgHead.title := concat(' - ', MsgHead.title);
-																			MsgHead.title := concat(ANSIToken, '6Lost Email', ANSIToken, 'P', MsgHead.title);
+																				MailString(concat(' - ', MsgHead.title),@MsgHead.title,51);
+																			MailString(concat(ANSIToken, '6Lost Email', ANSIToken, 'P', MsgHead.title),@MsgHead.title,51);
 																		end;
 																end;
 															if MsgHead.toUserName = '' then
 																begin
 																	if FindUserByNum(MsgHead.toUserNum, tempUser, procs) then
-																		MsgHead.toUserName := tempUser.handle
+																		MailString(tempUser.handle,@MsgHead.toUserName,61)
 																	else
 																		begin
 																			MsgHead.toUserNum := 1;
-																			MsgHead.toUserName := 'SysOp';
+																			MailString('SysOp',@MsgHead.toUserName,61);
 																			if MsgHead.title <> '' then
-																				MsgHead.title := concat(' - ', MsgHead.title);
-																			MsgHead.title := concat(ANSIToken, '6Lost Email', ANSIToken, 'P', MsgHead.title);
+																				MailString(concat(' - ', MsgHead.title),@MsgHead.title,51);
+																			MailString(concat(ANSIToken, '6Lost Email', ANSIToken, 'P', MsgHead.title),@MsgHead.title,51);
 																		end;
 																end;
 														end;
@@ -234,7 +262,7 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 													else
 														begin
 															dummy := true;
-															if MsgHead.toFido then
+															if smtp.kind<>Chr(0) then
 																begin
 																	dummy := false;
 																	Security := GetSecurity(theUser.SecLev, procs);
@@ -259,8 +287,9 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 											HUnLock(ModulePrivates^^[ModuleID]);
 										end;
 								end;
-						XUserActive:
-							with onlineUsers^^[ActiveEntry]^^ do
+						XUserActive: begin
+                            caller:=OnlineUsers^^[ActiveEntry]^;
+							with caller^ do
 								begin
 									HLock(ModulePrivates^^[ModuleID]);
 									with UserVarsHand(ModulePrivates^^[ModuleID])^^ do
@@ -272,7 +301,7 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 														AskFile := true;
 														MsgHead.anonymous := false;
 														MsgHead.toAnonymous := false;
-														MsgHead.ToFido := false;
+														MsgHead.ToFido := false;smtp.kind:=Chr(0);
 														DoCR(2, procs);
 														InputString(concat(ansitoken, 'P', ansitoken, '7Address Email to whom? : ', ansitoken, 'P'), '', 40, dontWrap, false, false, false, false, true, chr(0), procs);
 														stage := 2;
@@ -302,14 +331,15 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 																				SendANSIString(z, false, procs);
 																			end;
 																		MsgHead.toUserNum := tempUser.userNumber;
-																		MsgHead.toUserName := tempUser.handle;
+																		MailString(tempUser.handle,@MsgHead.toUserName,61);
 																		stage := 3;
 																	end
 																else
 																	begin
 																		Valid := false;
-																		MsgHead.toUserName := myPrompt.curPrompt;
-																		if MsgHead.toUserName <> '' then		{Pull out FidoNet address}
+																		MailString(myPrompt.curPrompt,@MsgHead.toUserName,61);
+																		if WithinString('@',MsgHead.toUserName) then smtp.kind:=Chr(2)
+                                 else if MsgHead.toUserName <> '' then {Pull out FidoNet address}
 																			begin
 																				b := 1;
 																				foundComma := false;
@@ -351,12 +381,13 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 																						b := b + 1;
 																					end;
 																			end;
-																		if (Valid) and (MsgHead.ToFidoI >= 0) and (MsgHead.ToFidoII >= 0) and (SystemPrefs^^.ExternalMailer) then
+																		if smtp.kind=Chr(2) then begin MsgHead.toUserNum:=-1;stage:=3 end
+                                  else if (Valid) and (MsgHead.ToFidoI >= 0) and (MsgHead.ToFidoII >= 0) and (SystemPrefs^^.ExternalMailer) then
 																			begin
 																				stage := 3;
 																				MsgHead.ToFido := true;
-																				MsgHead.toUserName := s;
-																				MsgHead.toUserNum := 0;
+																				MailString(s,@MsgHead.toUserName,61);
+																				MsgHead.toUserNum := -1;
 																			end
 																		else
 																			begin
@@ -374,7 +405,7 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 												3:
 													begin
 														dummy := true;
-														if MsgHead.toFido then
+														if smtp.kind<>Chr(0) then
 															begin
 																dummy := false;
 																Security := GetSecurity(theUser.SecLev, procs);
@@ -405,7 +436,7 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 															end
 														else
 															begin
-																MsgHead.Title := myprompt.curPrompt;
+																MailString(myprompt.curPrompt,@MsgHead.Title,51);
 																EnterEditor(procs);
 																stage := 5;
 															end;
@@ -416,8 +447,8 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 															stage := 1000
 														else
 															begin
-																MsgHead.FileAttach := '';
-																if (MsgHead.ToFido) then
+																MailString('',@MsgHead.FileAttach,31);
+																if smtp.kind<>Chr(0) then
 																	stage := 20
 																else
 																	begin
@@ -478,13 +509,13 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 												10: 	{attach file}
 													begin
 														SendANSIString(concat(CR, LF, LF, 'Note: Only one file can be attached per EMail.', CR, LF, LF), true, procs);
-														if LocalLogon then
+														if PMCallerFlag(caller,854) then
 															begin
 																SetPt(myPt, 40, 40 + PtrToInt(mBarHeight)^);
 																SFGetFile(myPt, '', nil, -1, @TL[0], nil, mySFReply);
 																if mySFReply.good then
 																	begin
-																		MsgHead.FileAttach := mySFReply.FName;
+																		MailString(mySFReply.FName,@MsgHead.FileAttach,31);
 																		MsgHead.FileDir.DirID := PtrToLong(CurDirStore)^;
 																		MsgHead.FileDir.VRefNum := -(PtrToInt(SFSaveDisk)^);
 																		err := GetDrive(@MsgHead.FileDir.VolumeName, MsgHead.FileDir.VRefNum, true, procs);
@@ -516,7 +547,7 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 															end
 														else
 															begin
-																TheFile.fileName := myPrompt.curPrompt;
+																MailString(myPrompt.curPrompt,@TheFile.fileName,31);
 																TheFile.FileSize := 0;
 																TheFile.UseMacBinary := true;
 																TheFile.UseMacBinaryName := false;
@@ -524,7 +555,7 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 																TheFile.TheDir.DirID := EMailAttachDir;
 																err := GetDrive(@TheFile.theDir.VolumeName, TheFile.theDir.VRefNum, true, procs);
 																checkErr(err, 'SendMail/GetDriveName', procs);
-																MyProtos := GetProtos(true, false, NumProtos, procs);
+																MyProtos := PMProtoHand(GetProtos(true, false, NumProtos, procs));
 																stage := 14;
 															end;
 													end;
@@ -533,36 +564,28 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 														SendANSIString(concat(CR, LF, LF, 'Q: Abort transfer'), true, procs);
 														if NumProtos > 0 then
 															for x := 1 to numprotos do
-																SendANSIString(concat(CR, LF, cstr(x), ': ', MyProtos^^[x].Name), true, procs);
+																SendANSIString(concat(CR, LF, MyProtos^^[x].Selector, ': ', MyProtos^^[x].Name), true, procs);
 														stage := 14;
 													end;
-												14:
-													begin
-														doCR(2, procs);
-														ClearPrompt(procs);
-														with myprompt do
-															begin
-																Promptline := concat(ansitoken, '4', ansitoken, 'BProtocol ', ansitoken, 'P(', ansitoken, '4', ansitoken, 'B?', ansitoken, 'P=', ansitoken, '4', ansitoken, 'BList', ansitoken, 'P) : ');
-																PromptLength := 1;
-																AllowChars := '?Q';
-																SetPromptType(AutoAccept, procs);
-																Capitalize := true;
-																LockAutos := true;
-																preserveANSIonCR := true;
-																NumberPrompt := true;
-																HighNum := numProtos;
-																if numProtos > 0 then
-																	lowNum := 1
-																else
-																	lowNum := -1;
-																numAuto := 2;
-																autoAccepts[1] := Quit;
-																autoAccepts[2] := List;
-															end;
-														promptUser(procs);
-														stage := 15;
-													end;
-												15:
+												14: begin
+ DoCR(2,procs);ClearPrompt(procs);
+ with myPrompt do begin
+  s := concat(ansitoken, '4', ansitoken, 'BProtocol ', ansitoken, 'P(', ansitoken, '4', ansitoken, 'B?', ansitoken, 'P=', ansitoken, '4', ansitoken, 'BList', ansitoken, 'P) : ');
+  PMCopyString(@s,Ptr(LongInt(caller)+908),255);PromptLength:=1;s:='?Q';PMCopyString(@s,Ptr(LongInt(caller)+1166),255);SetPromptType(AutoAccept,procs);Capitalize:=Chr(1);
+  NumAuto:=NumProtos+2;
+  AutoAccepts[1]:=AcceptHand(NewHandle(SizeOf(AcceptRec)));AutoAccepts[1]^^:=Quit^^;
+  AutoAccepts[2]:=AcceptHand(NewHandle(SizeOf(AcceptRec)));AutoAccepts[2]^^:=List^^;
+  for x:=1 to NumProtos do begin
+   s:=Concat(AllowChars,MyProtos^^[x].Selector);PMCopyString(@s,Ptr(LongInt(caller)+1166),255);
+   AutoAccepts[x+2]:=AcceptHand(NewHandle(SizeOf(AcceptRec)));
+   AutoAccepts[x+2]^^.theChar:=MyProtos^^[x].Selector;
+   PMCopyString(@MyProtos^^[x].Name,@AutoAccepts[x+2]^^.DisplayWord,255);
+   AutoAccepts[x+2]^^.MakePrompt:=MyProtos^^[x].Selector
+  end
+ end;
+ PromptUser(procs);stage:=15
+end;
+15:
 													begin
 														if myPrompt.curPrompt = '' then
 															stage := 14
@@ -572,40 +595,65 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 															stage := 13
 														else
 															begin
-																StringToNum(myPrompt.curPrompt, l);
-																ClearProtoInfo(UploadProtoInfoHand, procs);
-																AddFileToQue(TheFile, UploadProtoInfoHand, false, procs);
+																l:=PMWhichProtocol(myPrompt.curPrompt[1],NumProtos,MyProtos);
+ if l=0 then stage:=14 else begin
+																ClearProtoInfo(PMTransfer(caller,3722), procs);
+																AddFileToQue(TheFile, PMTransfer(caller,3722), false, procs);
 																EnterTransfer(true, false, MyProtos^^[l].ProtoID, MyProtos^^[l].SubProtoID, procs);
 																disposHandle(handle(MyProtos));
 																MyProtos := nil;
 																numProtos := 0;
-																stage := 16;
+																stage := 16; end;
 															end;
 													end;
 												16:
 													begin
-														if UploadProtoInfoHand^^.TransFailed then
+														if PMTransferFailed(caller,3722) then
 															SendANSIString(concat(CR, LF, LF, 'Upload aborted!', CR, LF, LF), true, procs)
 														else
-															SendANSIString(concat(CR, LF, LF, 'Upload successful...', CR, LF, LF), true, procs);
+															begin SendANSIString(concat(CR, LF, LF, 'Upload successful...', CR, LF, LF), true, procs);
+ PMCopyString(@TheFile.fileName,@MsgHead.FileAttach,31);
+ MsgHead.FileDir.DirID:=EMailAttachDir;MsgHead.FileDir.VRefNum:=AppVRefNum;
+ err:=GetDrive(@MsgHead.FileDir.VolumeName,MsgHead.FileDir.VRefNum,true,procs);CheckErr(err,'SendMail/GetDriveName2',procs) end;
 														stage := 20;
 													end;
 												20:  {save message}
 													begin
-														MsgHead.ReturnRcpt := true;
+														if smtp.kind=Chr(2) then stage:=21 else begin
+ MsgHead.ReturnRcpt := true;
 														MsgHead.fromUserNum := theUser.UserNumber;
-														MsgHead.fromUserName := theUser.handle;
+														PMCopyString(@theUser.handle,@MsgHead.fromUserName,41);
 														MsgHead.noPurge := true;
 														MsgHead.threadID := 0;
+ {Host maintenance $1D090-1D0B8 clears this daily count after logging.}
+ SystemPrefs^^.emailToday:=SystemPrefs^^.emailToday+1;
 														dummy := LoadConf(AppVRefNum, emailDir, theConf, procs);
 														dummy := WriteMsg(theConf, editorText, MsgHead, procs);
 														disposHandle(handle(editorText));
 														editorText := nil;
 														if FindUserOnline(MsgHead.toUserNum, c, procs) then
 															SendStringToUser(concat(theUser.handle, ' has just written you some EMail...'), c, procs);
-														stage := 1000;
+														stage := 1000; end;
 													end;
-												1000:
+												21: begin
+ smtp.active:=Chr(0);PMCopyString(SMTPPrefs^,@s,255);
+ if s='' then begin
+  b:=1;while (MsgHead.toUserName[b]<>'@') and (b<Length(MsgHead.toUserName)) do b:=b+1;
+  b:=b+1;if b<Length(MsgHead.toUserName) then s:=Copy(MsgHead.toUserName,b,Length(MsgHead.toUserName)-b+1)
+ end;
+ if s<>'' then if SMTPOpen(s,25,false,false,false,false,procs) then begin
+  smtp.phase:=0;smtp.active:=Chr(1);
+  PMHandlePtr(SMTPAt(SMTPTerminal(PMHostPtr(AllGlobals),NumTerms)^,98))^:=ModulePrivates^^[ModuleID];
+  smtp.response:='';smtp.lineReady:=Chr(0);smtp.delivered:=Chr(0);
+  smtp.savedCaller:=ActiveEntry;smtp.lastActivity:=TickCount
+ end;
+ stage:=22
+end;
+22: if smtp.active=Chr(0) then begin
+ if smtp.delivered=Chr(0) then SendANSIString(Concat(CR,LF,'Sorry, your message was not delivered.',CR,LF),true,procs);
+ stage:=1000
+end;
+1000:
 													begin
 														doCR(1, procs);
 														stage := 1;
@@ -616,7 +664,8 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 										end;
 									HUnLock(ModulePrivates^^[ModuleID]);
 								end;
-						XDisconnect:
+                        end;
+                        XDisconnect:
 							begin
 								if (UserVarsHand(OnlineUsers^^[ActiveEntry]^^.ModulePrivates^^[ModuleID])^^.myProtos <> nil) then
 									disposHandle(handle(UserVarsHand(OnlineUsers^^[ActiveEntry]^^.ModulePrivates^^[ModuleID])^^.myProtos));

@@ -1,4 +1,5 @@
 unit PASysOpChat;
+{PA host: v1.0b4d6}
 
 {Copyright ©1992-1994, Colen Garoutte-Carson}
 {All Rights Reserved.}
@@ -10,14 +11,17 @@ interface
 uses
 	ClassicSDK, BBSHeaders;
 
-procedure MAIN (AllGlobals: allGlobalsPtr);
+{$I ProdDisplayTypes.inc}
+
+procedure MAIN (AllGlobals: PDHostPtr);
 
 implementation
+{$I ProdDisplayABI.inc}
 
-procedure MAIN (AllGlobals: allGlobalsPtr);
+procedure MAIN (AllGlobals: PDHostPtr);
 	begin
 		with AllGlobals^ do
-			if CompatRef = CompatReference then
+			if CompatRef = $0100B002 then
 				case Message of
 					XUserActive:
 						with onLineUsers^^[ActiveEntry]^^ do
@@ -32,9 +36,9 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 								1:
 									begin
 										ClearPrompt(procs);
-										myPrompt.promptLength := TheUser.scrnWidth - 1;
+										PDWordPtr(PDAt(PDUser(AllGlobals),1164))^ := TheUser.scrnWidth - 1;
 										SetPromptType(NormalPrompt, procs);
-										myPrompt.wrap := atWord;
+										PDAt(PDUser(AllGlobals),1698)^ := 0;
 										DoCR(1, procs);
 										PromptUser(procs);
 										longint(ModulePrivates^^[ModuleID]) := 2;
@@ -42,8 +46,10 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 								2:
 									begin
 										DoCR(1, procs);
-										myPrompt.curPrompt := myPrompt.excess;
-										myPrompt.excess := '';
+										{Original bounded string helper writes length+1, preserving unused tail.}
+BlockMove(PDAt(PDUser(AllGlobals),2366),PDInput(AllGlobals),
+          Length(PDStringPtr(PDAt(PDUser(AllGlobals),2366))^)+1);
+										PDStringPtr(PDAt(PDUser(AllGlobals),2366))^ := '';
 										ReprintPrompt(procs);
 									end;
 								otherwise
@@ -51,8 +57,10 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 					XExitSysOpChat:
 						begin
 							longint(OnlineUsers^^[ActiveEntry]^^.ModulePrivates^^[ModuleID]) := 0;
-							if OnlineUsers^^[ActiveEntry]^^.inSysOpChat then
+							if PDAt(PDUser(AllGlobals),2727)^ <> 0 then
 								SendANSIString(concat(CR, LF, LF, ANSIToken, 'PExiting ', ANSIToken, 'BSysOp', ANSIToken, 'P chat...', CR, LF, LF), true, procs);
+							{The host owns chat-window and suspended-session cleanup.}
+							PDExitSysOpChat(procs);
 						end;
 				end;
 	end;

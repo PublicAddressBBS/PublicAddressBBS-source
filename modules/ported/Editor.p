@@ -1,4 +1,6 @@
 unit PAEditor;
+{PA host: v1.0b4d6}
+{PA filename: Editor}
 
 {Copyright ©1992-1994, Colen Garoutte-Carson}
 {All Rights Reserved.}
@@ -10,9 +12,13 @@ interface
 uses
 	ClassicSDK, BBSHeaders;
 
-procedure MAIN (AllGlobals: allGlobalsPtr);
+{$I ProdEditorTypes.inc}
+
+procedure MAIN (AllGlobals: PEHostPtr);
 
 implementation
+
+{$I ProdEditorABI.inc}
 
 type
 
@@ -28,28 +34,35 @@ type
 
 	UserVarsHand = ^UserVarsPtr;
 	UserVarsPtr = ^UserVars;
-	UserVars = record
+	UserVars = packed record
 			stage: integer;
-			dummy: boolean;
-			curLine: integer;
+			reservedDummy: Char;pad3:Char;
+			curLine: longint;
 			curPos: longint;
 			theMessage: theMsgHand;
-			ReplaceLine: integer;
+			ReplaceLine: longint;
 			lineStartColors: lineColorHand;
+            appendText:Char;pad25:Char;uploadName:Str255;
+            uploadDir:LongInt;uploadVol:Integer;uploadDrive:Str31;
+            protocolCount:Integer;protocolList:PEProtoHand;
+            queuedFile:FilesRec;wrapText:Char;pad413:Char;
 		end;
 
 var
 	ANSIHelp: charsHandle;
 	theHelp: charsHandle;
+ quitTemplate,helpTemplate:PEAcceptHand;
 
 procedure GrowHandle (theHandle: handle; howMuch: longint);
 	begin
 		SetHandleSize(handle(theHandle), GetHandleSize(handle(theHandle)) + howMuch);
 	end;
 
-procedure MAIN (AllGlobals: allGlobalsPtr);
+procedure MAIN (AllGlobals: PEHostPtr);
 	var
-		x, a, b: integer;
+		x, a, b: longint;
+ caller:PEUserPtr;statePtr:UserVarsPtr;err:OSErr;ref:Integer;raw,wrappedText:charsPtr;fileLength:LongInt;
+ where:Point;types:SFTypeList;reply:SFReply;proto:Integer;promptTail:Ptr;
 		dummy: boolean;
 		z, s: str255;
 		l: longint;
@@ -57,18 +70,27 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 		aColor: ANSIChar;
 	begin
 		with AllGlobals^ do
-			if CompatRef = CompatReference then
+			if CompatRef = $0100B002 then
 				begin
 					case Message of
 						XInitialize:
 							begin
 								handle(theHelp) := GetResource('TEXT', 0);
 								handle(ANSIHelp) := GetResource('TEXT', 1);
+ quitTemplate:=PEAcceptHand(NewHandle(514));MoveHHi(Handle(quitTemplate));
+ quitTemplate^^.key:=Ord('Q');quitTemplate^^.display:='Quit';quitTemplate^^.makePrompt:='Q';
+ {Original eight-byte literal copy includes the archived alignment byte.}
+ quitTemplate^^.display[5]:=Chr(152);
+ helpTemplate:=PEAcceptHand(NewHandle(514));MoveHHi(Handle(helpTemplate));
+ helpTemplate^^.key:=Ord('?');helpTemplate^^.display:='List';helpTemplate^^.makePrompt:='?';
+ helpTemplate^^.display[5]:=Chr(152);
+ helpTemplate^^.display[6]:=Chr(4);helpTemplate^^.display[7]:='Q';
 							end;
 						XShutDown:
 							begin
 								releaseResource(handle(theHelp));
 								releaseResource(handle(theHelp));
+ DisposHandle(Handle(helpTemplate));DisposHandle(Handle(quitTemplate));
 							end;
 						XConnect:
 							with OnlineUsers^^[ActiveEntry]^^ do
@@ -80,10 +102,12 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 								end;
 						XUserActive:
 							begin
-								with OnlineUsers^^[ActiveEntry]^^ do
+                                caller:=OnlineUsers^^[ActiveEntry]^;
+								with caller^ do
 									begin
 										HLock(ModulePrivates^^[ModuleID]);
-										with UserVarsHand(ModulePrivates^^[ModuleID])^^ do
+										statePtr:=UserVarsHand(ModulePrivates^^[ModuleID])^;
+										with statePtr^ do
 											begin
 												case stage of
 													1:
@@ -109,7 +133,7 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 																		if editorTextLength > 0 then
 																			begin
 																				x := 0;
-																				aColor := GetCurrentANSI(procs);	{should be plain}
+																				aColor := PECurrentANSI(terminal,procs);	{should be plain}
 																				while x < editorTextLength do
 																					begin
 																						if editorText^^[x] = CR then
@@ -117,8 +141,8 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 																								GrowHandle(handle(theMessage), sizeOf(OneLine));
 																								GrowHandle(handle(lineStartColors), sizeOf(ANSIChar));
 																								lineStartColors^^[curLine] := aColor;
-																								aColor := FixColor(aColor, aLine, procs);
-																								theMessage^^[curLine] := aLine;
+																								aColor := PEFixColor(aColor,aLine,terminal,procs);
+																								PECopy(@aLine,@theMessage^^[curLine],160);
 																								SendANSIString(concat(aLine, CR, LF), true, procs);
 																								curLine := curLine + 1;
 																								aLine := '';
@@ -140,9 +164,9 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 																	end;
 															editorTextLength := 0;
 															myprompt.excess := '';
-															InputString('', '', theUser.scrnWidth, atWord, false, false, false, false, false, chr(0), procs);
-															myPrompt.preserveANSIonCR := true;
-															myPrompt.curPrompt := aLine;
+															InputString('', '', theUser.scrnWidth-1, atWord, false, false, false, false, false, chr(0), procs);
+															PESetFlag(caller,2622);
+															PECopy(@aLine,@myPrompt.curPrompt,255);
 															stage := 4;
 														end;
 													4:
@@ -153,19 +177,19 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 																begin
 																	GrowHandle(handle(theMessage), sizeOf(OneLine));
 																	GrowHandle(handle(lineStartColors), sizeOf(ANSIChar));
-																	lineStartColors^^[curLine] := myPrompt.MidPromptANSI;
-																	theMessage^^[curLine] := myprompt.curPrompt;
+																	lineStartColors^^[curLine] := PEANSIptr(LongInt(caller)+2638)^;
+																	PECopy(@myprompt.curPrompt,@theMessage^^[curLine],160);
 {theMessage^^[curLine] := concat(myprompt.curPrompt, CR, LF);}
 																	curLine := curLine + 1;
 																	if myprompt.excess <> '' then
 																		begin
-																			myprompt.curPrompt := myprompt.excess;
+																			PECopy(@myprompt.excess,@myPrompt.curPrompt,255);
 																			myprompt.excess := '';
 																		end
 																	else
 																		myprompt.curPrompt := '';
 																	doCR(1, procs);
-																	myprompt.UseCurrentANSIForInput := true;
+																	PESetFlag(caller,2640);
 																	ReprintPrompt(procs);
 																end;
 														end;
@@ -189,7 +213,9 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 																stage := 70
 															else if (z = '/LN') then
 																stage := 80
-															else if (z = '/RL') then
+															else if (z='/U') or (z='/UPLOAD') then
+ stage:=200
+ else if (z = '/RL') then
 																stage := 110
 															else if (z[2] = 'R') then
 																stage := 90
@@ -198,11 +224,11 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 															else if (z[2] = 'C') and (z[3] = ':') then
 																begin
 																	z := copy(myprompt.curPrompt, 4, length(myprompt.curPrompt) - 3);
-																	x := (theUser.ScrnWidth - CountChars(@z[1], 0, length(z), dummy, procs)) div 2;
+																	x := (theUser.ScrnWidth - PECountChars(@z[1],0,Length(z),Ptr(LongInt(statePtr)+2),procs)) div 2;
 																	if x > 0 then
 																		for a := 1 to x do
 																			z := concat(' ', z);
-																	myPrompt.curPrompt := z;
+																	PECopy(@z,@myPrompt.curPrompt,255);
 																	stage := 4;
 																end
 															else
@@ -211,7 +237,7 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 																	SendANSIString(concat(CR, LF, ANSIToken, 'P', ANSIToken, '7Command not recognized.', CR, LF), true, procs);
 																	RestoreANSI(procs);
 																	myprompt.curPrompt := '';
-																	myprompt.UseCurrentANSIForInput := true;
+																	PESetFlag(caller,2640);
 																	ReprintPrompt(procs);
 																	stage := 4;
 																end;
@@ -226,8 +252,8 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 																	aColor := lineStartColors^^[1];
 																	for x := 1 to curLine - 1 do
 																		begin
-																			ANSIDifToString(aColor, lineStartColors^^[x], @s, procs);
-																			theMessage^^[x] := concat(s, theMessage^^[x], CR, LF);
+																			PEDiffANSI(aColor, lineStartColors^^[x], @s, terminal,procs);
+																			z:=concat(s,theMessage^^[x],CR,LF);PECopy(@z,@theMessage^^[x],160);
 																			aColor := lineStartColors^^[x];
 																			SetHandleSize(handle(editorText), GetHandleSize(handle(editorText)) + length(theMessage^^[x]));
 																			BlockMove(@theMessage^^[x][1], @editorText^^[curPos], length(theMessage^^[x]));
@@ -251,7 +277,7 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 															curPos := 0;
 															stage := 4;
 															myprompt.curPrompt := '';
-															myprompt.UseCurrentANSIForInput := true;
+															PESetFlag(caller,2640);
 															ReprintPrompt(procs);
 														end;
 													40: {HELP}
@@ -261,7 +287,7 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 															SendANSIString(concat(CR, LF, LF, ANSIToken, '7Continue...', CR, LF), true, procs);
 															myprompt.curPrompt := '';
 															RestoreANSI(procs);
-															myprompt.UseCurrentANSIForInput := true;
+															PESetFlag(caller,2640);
 															ReprintPrompt(procs);
 															stage := 4;
 														end;
@@ -272,7 +298,7 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 															SendANSIString(concat(CR, LF, LF, ANSIToken, '7Continue...', CR, LF), true, procs);
 															myprompt.curPrompt := '';
 															RestoreANSI(procs);
-															myprompt.UseCurrentANSIForInput := true;
+															PESetFlag(caller,2640);
 															ReprintPrompt(procs);
 															stage := 4;
 														end;
@@ -292,7 +318,7 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 																begin
 																	for x := 1 to curLine - 1 do
 																		begin
-																			ANSIDifToString(GetCurrentANSI(procs), lineStartColors^^[x], @s, procs);
+																			PEDiffANSI(PECurrentANSI(terminal,procs), lineStartColors^^[x], @s, terminal,procs);
 																			SendANSIString(concat(CR, LF, s, theMessage^^[x]), true, procs);
 																		end;
 																	SendANSIString(concat(CR, LF, ANSIToken, 'P', ANSIToken, '7Continue...', CR, LF), true, procs);
@@ -301,7 +327,7 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 																SendANSIString(concat(CR, LF, ANSIToken, '7The message is blank...', CR, LF), true, procs);
 															RestoreANSI(procs);
 															myprompt.curPrompt := '';
-															myprompt.UseCurrentANSIForInput := true;
+															PESetFlag(caller,2640);
 															ReprintPrompt(procs);
 															stage := 4;
 														end;
@@ -314,7 +340,7 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 																	for x := 1 to curLine - 1 do
 																		begin
 																			NumToString(longint(x), z);
-																			ANSIDifToString(GetCurrentANSI(procs), lineStartColors^^[x], @s, procs);
+																			PEDiffANSI(PECurrentANSI(terminal,procs), lineStartColors^^[x], @s, terminal,procs);
 																			SendANSIString(concat(CR, LF, ANSIToken, 'P', z, ':', CR, LF, s, theMessage^^[x]), true, procs);
 																		end;
 																	SendANSIString(concat(CR, LF, ANSIToken, 'P', ANSIToken, '7Continue...', CR, LF), true, procs);
@@ -323,7 +349,7 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 																SendANSIString(concat(CR, LF, ANSIToken, '7The message is blank...', CR, LF), true, procs);
 															RestoreANSI(procs);
 															myprompt.curPrompt := '';
-															myprompt.UseCurrentANSIForInput := true;
+															PESetFlag(caller,2640);
 															ReprintPrompt(procs);
 															stage := 4;
 														end;
@@ -343,28 +369,28 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 																			SendANSIString(concat(CR, LF, ANSIToken, 'P', ANSIToken, '7Out of range.', CR, LF), true, procs);
 																			RestoreANSI(procs);
 																			myprompt.curPrompt := '';
-																			myprompt.UseCurrentANSIForInput := true;
+																			PESetFlag(caller,2640);
 																			ReprintPrompt(procs);
 																			stage := 4;
 																		end
 																	else
 																		begin
 																			SaveANSI(procs);
-																			ANSIDifToString(GetCurrentANSI(procs), lineStartColors^^[l], @s, procs);
+																			PEDiffANSI(PECurrentANSI(terminal,procs), lineStartColors^^[l], @s, terminal,procs);
 																			SendANSIString(concat(CR, LF, ANSIToken, 'P', ANSIToken, '7Replacing line ', z, ':', ANSIToken, 'P', CR, LF, s), true, procs);
-																			myprompt.UseCurrentANSIForInput := true;
-																			InputString('', '', theUser.scrnWidth, atWord, false, false, false, false, false, chr(0), procs);
+																			PESetFlag(caller,2640);
+																			InputString('', '', theUser.scrnWidth-1, atWord, false, false, false, false, false, chr(0), procs);
 																			stage := 91;
 																		end;
 																end;
 														end;
 													91:
 														begin
-															theMessage^^[ReplaceLine] := myprompt.curPrompt;
+															PECopy(@myprompt.curPrompt,@theMessage^^[ReplaceLine],160);
 															SendANSIString(concat(CR, LF, ANSIToken, 'P', ANSIToken, '7Continuing from last line...', CR, LF), true, procs);
 															RestoreANSI(procs);
-															InputString('', '', theUser.scrnWidth, atWord, false, false, false, false, false, chr(0), procs);
-															myPrompt.preserveANSIonCR := true;
+															InputString('', '', theUser.scrnWidth-1, atWord, false, false, false, false, false, chr(0), procs);
+															PESetFlag(caller,2622);
 															stage := 4;
 														end;
 													100: {Delete}
@@ -380,7 +406,7 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 																	if l < curLine - 1 then
 																		for x := l to curLine - 2 do
 																			begin
-																				theMessage^^[x] := theMessage^^[x + 1];
+																				PECopy(@theMessage^^[x+1],@theMessage^^[x],160);
 																				lineStartColors^^[x] := lineStartColors^^[x + 1];
 																			end;
 																	curLine := curLine - 1;
@@ -391,7 +417,7 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 															myprompt.curPrompt := '';
 															doCR(1, procs);
 															RestoreANSI(procs);
-															myprompt.UseCurrentANSIForInput := true;
+															PESetFlag(caller,2640);
 															ReprintPrompt(procs);
 															stage := 4;
 														end;
@@ -410,10 +436,171 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 															myprompt.curPrompt := '';
 															doCR(1, procs);
 															RestoreANSI(procs);
-															myprompt.UseCurrentANSIForInput := true;
+															PESetFlag(caller,2640);
 															ReprintPrompt(procs);
 															stage := 4;
 														end;
+
+                            {Upload is a host-driven continuation: protocol selection and
+                             transfer yield between stages, retaining per-caller state.}
+                            200: begin
+                             SaveANSI(procs);DoCR(1,procs);appendText:=Chr(0);
+                             if curLine=1 then stage:=202 else begin
+                              YesOrNo(concat(ANSIToken,'3Append to existing message? ',ANSIToken,'P[',ANSIToken,'3',ANSIToken,'By',ANSIToken,'P/',ANSIToken,'3',ANSIToken,'BN',ANSIToken,'P]? '),false,procs);
+                              stage:=201
+                             end
+                            end;
+                            201:begin appendText:=Chr(Ord(myPrompt.curPrompt='Y'));stage:=202 end;
+                            202:begin
+                             YesOrNo(concat(ANSIToken,'3Wrap uploaded message to screen width? ',ANSIToken,'P[',ANSIToken,'3',ANSIToken,'By',ANSIToken,'P/',ANSIToken,'3',ANSIToken,'BN',ANSIToken,'P]? '),false,procs);
+                             stage:=203
+                            end;
+                            203:begin
+                             wrapText:=Chr(Ord(myPrompt.curPrompt='Y'));DoCR(1,procs);
+                             if isLocal<>Chr(0) then begin
+                              SetPt(where,40,PEWordPtr($BAA)^+40);types[0]:='TEXT';
+                              SFGetFile(where,'',nil,1,@types,nil,reply);
+                              if reply.good then begin
+                               PECopy(@reply.fName,StringPtr(LongInt(statePtr)+26),255);uploadDir:=PELongPtr($398)^;
+                               uploadVol:=-PEWordPtr($214)^;
+                               err:=PEGetDrive(StringPtr(LongInt(statePtr)+288),Ptr(LongInt(statePtr)+286),true,procs);
+                               CheckErr(err,'Editor/GetDriveName/Local2',procs);stage:=210
+                              end else stage:=222
+                             end else stage:=204
+                            end;
+                            204:begin
+                             NumToString(ActiveEntry,s);z:=concat('EditorTemp @',s);PECopy(@z,StringPtr(LongInt(statePtr)+26),255);
+                             DeleteFile(uploadName,AppVRefNum,filesDir,procs);
+                             uploadDir:=filesDir;uploadVol:=AppVRefNum;
+                             err:=PEGetDrive(StringPtr(LongInt(statePtr)+288),Ptr(LongInt(statePtr)+286),true,procs);
+                             CheckErr(err,'Editor/GetDriveName/Local3',procs);stage:=205
+                            end;
+                            205:begin
+                             PECopy(StringPtr(LongInt(statePtr)+26),@queuedFile.fileName,31);queuedFile.FileSize:=0;
+                             queuedFile.UseMacBinary:=true;queuedFile.UseMacBinaryName:=false;
+                             queuedFile.TheDir.DirID:=filesDir;queuedFile.TheDir.VRefNum:=AppVRefNum;
+                             err:=PEGetDrive(@queuedFile.TheDir.VolumeName,@queuedFile.TheDir.VRefNum,true,procs);
+                             CheckErr(err,'Editor/GetDriveName',procs);
+                             protocolList:=PEGetProtos(true,false,Ptr(LongInt(statePtr)+320),procs);stage:=206
+                            end;
+                            206:begin
+                             SendANSIString(concat(CR,LF,LF,'Q: Abort transfer'),true,procs);
+                             for x:=1 to protocolCount do
+                              SendANSIString(concat(CR,LF,protocolList^^[x].selector,': ',protocolList^^[x].name),true,procs);
+                             stage:=207
+                            end;
+                            207:begin
+                             DoCR(2,procs);ClearPrompt(procs);
+                             s:=concat(ANSIToken,'4',ANSIToken,'BProtocol ',ANSIToken,'P(',ANSIToken,'4',ANSIToken,'B?',ANSIToken,'P=',ANSIToken,'4',ANSIToken,'BList',ANSIToken,'P) : ');
+                             PECopy(@s,StringPtr(LongInt(caller)+908),255);
+                             myPrompt.PromptLength:=1;s:='?Q';
+                             PECopy(@s,StringPtr(LongInt(caller)+1166),255);
+                             {Original $1F2C copies four literal bytes. The last
+                              byte is outside the live string but survives in
+                              the host's saved prompt until selectors replace it.}
+                             promptTail:=Ptr(LongInt(caller)+1169);promptTail^:=-104;
+                             SetPromptType(1,procs);myPrompt.Capitalize:=Chr(1);
+                             myPrompt.numAuto:=protocolCount+2;
+                             myPrompt.AutoAccepts[1]:=PEAcceptHand(NewHandle(514));
+                             BlockMove(quitTemplate^,myPrompt.AutoAccepts[1]^,514);
+                             myPrompt.AutoAccepts[2]:=PEAcceptHand(NewHandle(514));
+                             BlockMove(helpTemplate^,myPrompt.AutoAccepts[2]^,514);
+                             for x:=1 to protocolCount do begin
+                              s:=concat(myPrompt.AllowChars,protocolList^^[x].selector);
+                              PECopy(@s,StringPtr(LongInt(caller)+1166),255);
+                              myPrompt.AutoAccepts[x+2]:=PEAcceptHand(NewHandle(514));
+                              with myPrompt.AutoAccepts[x+2]^^ do begin
+                               key:=Ord(protocolList^^[x].selector);
+                               PECopy(@protocolList^^[x].name,@display,255);
+                               makePrompt:=protocolList^^[x].selector
+                              end
+                             end;
+                             PromptUser(procs);stage:=208
+                            end;
+                            208:begin
+                             if myPrompt.curPrompt='' then stage:=207
+                             else if myPrompt.curPrompt='Q' then stage:=222
+                             else if myPrompt.curPrompt='?' then stage:=206
+                             else begin
+                              {The final match wins if two protocols share a selector.}
+                              proto:=0;
+                              for x:=1 to protocolCount do
+                               if protocolList^^[x].selector=myPrompt.curPrompt[1] then proto:=x;
+                              if proto=0 then stage:=207 else begin
+                               ClearProtoInfo(uploadInfo,procs);
+                               AddFileToQue(queuedFile,uploadInfo,false,procs);
+                               EnterTransfer(true,false,protocolList^^[proto].id,protocolList^^[proto].subid,procs);
+                               DisposHandle(Handle(protocolList));protocolList:=nil;protocolCount:=0;stage:=209
+                              end
+                             end
+                            end;
+                            209:begin
+                             if Ptr(LongInt(uploadInfo^)+152)^<>0 then begin
+                              SendANSIString(concat(CR,LF,LF,'Upload aborted!',CR,LF),true,procs);stage:=222
+                             end else begin
+                              SendANSIString(concat(CR,LF,LF,'Upload successful...',CR,LF),true,procs);stage:=210
+                             end
+                            end;
+                            210:begin
+                             {Replacement clears existing lines before opening. The original
+                              reports inclusion even on an I/O failure; retain that behavior.}
+                             if appendText<>Chr(1) then begin
+                              curLine:=1;SetHandleSize(Handle(theMessage),0);
+                              SetHandleSize(Handle(lineStartColors),0);curPos:=0
+                             end;
+                             err:=PEGetDrive(StringPtr(LongInt(statePtr)+288),Ptr(LongInt(statePtr)+286),false,procs);
+                             CheckErr(err,'AttachUpload1',procs);
+                             if err=noErr then begin
+                              err:=PEOpenFile(uploadName,uploadVol,uploadDir,ref,1,procs);
+                              CheckErr(err,'AttachUpload2',procs);
+                              if err=noErr then begin
+                               err:=GetEOF(ref,fileLength);CheckErr(err,'AttachUpload3',procs);
+                               if err=noErr then begin
+                                raw:=charsPtr(NewPtr(fileLength));
+                                if raw=nil then CheckErr(MemError,'AttachUpload4',procs)
+                                else begin
+                                 err:=FSRead(ref,fileLength,raw);
+                                 CheckErr(MemError,'AttachUpload5',procs);
+                                 if err<>noErr then DisposPtr(Ptr(raw)) else begin
+                                  if wrapText<>Chr(0) then begin
+                                   wrappedText:=PEWordWrap(raw,fileLength,theUser.scrnWidth,procs);
+                                   DisposPtr(Ptr(raw))
+                                  end else wrappedText:=raw;
+                                  if wrappedText<>nil then begin
+                                   editorText:=charsHandle(NewHandle(0));MoveHHi(Handle(editorText));curPos:=0;
+                                   aColor:=lineStartColors^^[1];
+                                   for x:=1 to curLine-1 do begin
+                                    PEDiffANSI(aColor,lineStartColors^^[x],@s,terminal,procs);
+                                    z:=concat(s,theMessage^^[x],CR,LF);PECopy(@z,@theMessage^^[x],160);
+                                    aColor:=lineStartColors^^[x];
+                                    GrowHandle(Handle(editorText),Length(theMessage^^[x]));
+                                    BlockMove(@theMessage^^[x][1],@editorText^^[curPos],Length(theMessage^^[x]));
+                                    curPos:=curPos+Length(theMessage^^[x])
+                                   end;
+                                   GrowHandle(Handle(editorText),GetPtrSize(Ptr(wrappedText)));
+                                   BlockMove(wrappedText,@editorText^^[curPos],GetPtrSize(Ptr(wrappedText)));
+                                   editorTextLength:=curPos+GetPtrSize(Ptr(wrappedText));
+                                   DisposPtr(Ptr(wrappedText))
+                                  end
+                                 end
+                                end
+                               end;
+                               CloseFile(ref,procs)
+                              end
+                             end;
+                             SendANSIString(concat(CR,LF,ANSIToken,'P',ANSIToken,'B',ANSIToken,'2Text included.',CR,LF),true,procs);
+                             NumToString(ActiveEntry,s);s:=concat('EditorTemp @',s);
+                             DeleteFile(s,AppVRefNum,filesDir,procs);stage:=999
+                            end;
+                            222:begin
+                             NumToString(ActiveEntry,s);s:=concat('EditorTemp @',s);
+                             DeleteFile(s,AppVRefNum,filesDir,procs);
+                             SendANSIString(concat(CR,LF,ANSIToken,'P',ANSIToken,'7Continuing from last line...',CR,LF),true,procs);
+                             RestoreANSI(procs);
+                             InputString('','',theUser.scrnWidth-1,atWord,false,false,false,false,false,Chr(0),procs);
+                             PESetFlag(caller,2622);stage:=4
+                            end;
+
 													999:
 														if DoneSending(procs) then
 															begin
@@ -429,7 +616,7 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 													otherwise
 												end;
 											end;
-										HUnLock(ModulePrivates^^[ModuleID]);
+										HUnLock(caller^.ModulePrivates^^[ModuleID]);
 									end;
 							end;
 						XDisconnect:

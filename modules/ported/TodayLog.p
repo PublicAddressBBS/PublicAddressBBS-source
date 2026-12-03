@@ -1,4 +1,5 @@
 unit PATodayLog;
+{PA host: v1.0b4d6}
 {PA filename: Show Today Log}
 
 {Copyright ©1992-1994, Colen Garoutte-Carson}
@@ -11,17 +12,20 @@ interface
 uses
 	ClassicSDK, BBSHeaders;
 
-procedure MAIN (AllGlobals: allGlobalsPtr);
+{$I ProdDisplayTypes.inc}
+
+procedure MAIN (AllGlobals: PDHostPtr);
 
 implementation
+{$I ProdDisplayABI.inc}
 
-procedure MAIN (AllGlobals: allGlobalsPtr);
+procedure MAIN (AllGlobals: PDHostPtr);
 	var
 		l1: longint;
 		aStr: str255;
 	begin
 		with AllGlobals^ do
-			if CompatRef = CompatReference then
+			if CompatRef = $0100B002 then
 				case Message of
 					XUserActive:
 						begin

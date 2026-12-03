@@ -45,7 +45,11 @@ def capture(module, guest_file, override):
     if CODE not in live or (b'XINF', 0) not in live:
         raise ValueError('The guest file is missing its Public Address module resources')
     changes = []
-    for kind, number in sorted((pristine.keys() | live.keys()) - {CODE}):
+    for kind, number in sorted(pristine.keys() | live.keys()):
+        # Transfers has an original executable helper in XTRN 2. Never capture
+        # any executable segment as destination preferences.
+        if kind == b'XTRN':
+            continue
         key = kind, number
         r = live.get(key)
         if r == pristine.get(key):
@@ -66,7 +70,7 @@ def apply(module, override, output):
         raise ValueError('The saved settings belong to a different module')
     for change in patch['resources']:
         key = bytes.fromhex(change['type']), change['id']
-        if len(key[0]) != 4 or key == CODE:
+        if len(key[0]) != 4 or key[0] == b'XTRN':
             raise ValueError('Invalid site resource type or attempt to override module code')
         if 'data' in change:
             label = bytes.fromhex(change['name']) if change['name'] is not None else None

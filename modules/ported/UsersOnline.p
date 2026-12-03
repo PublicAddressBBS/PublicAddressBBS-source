@@ -1,4 +1,5 @@
 unit PAUsersOnline;
+{PA host: v1.0b4d6}
 {PA filename: OnlineUsers}
 
 {Copyright ©1992-1994, Colen Garoutte-Carson}
@@ -11,9 +12,12 @@ interface
 uses
 	ClassicSDK, BBSHeaders;
 
-procedure MAIN (AllGlobals: allGlobalsPtr);
+{$I ProdDisplayTypes.inc}
+
+procedure MAIN (AllGlobals: PDHostPtr);
 
 implementation
+{$I ProdDisplayABI.inc}
 
 function longintString (i: longint): string;				{convert integer to string}
 	var
@@ -50,17 +54,18 @@ function space_it (it: string; how_long: integer; inFront, shorten: boolean): st
 		space_it := temp
 	end;
 
-procedure MAIN (AllGlobals: allGlobalsPtr);
+procedure MAIN (AllGlobals: PDHostPtr);
 	var
 		x, y, l: longint;
 		aStr: str255;
 	begin
 		with AllGlobals^ do
-			if CompatRef = CompatReference then
+			if CompatRef = $0100B002 then
 				case Message of
+					XReceive: PDForwardMessage(AllGlobals);
 					XUserActive:
 						begin
-							x := 0;		{Gotta find out how many users are really online, excluding the current one}
+							x := 0;		{Gotta find out how many users are really online, including the current one, as in the original}
 							for l := 1 to numUsersOnline do
 								if OnlineUsers^^[l] <> nil then
 									x := x + 1;
@@ -72,19 +77,20 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 									if y > 70 then
 										y := 70;
 									aStr[0] := chr(y - 1);
-									for l := 1 to y - 1 do
+									{Original fills screenWidth-1 bytes, though visible length is capped.}
+									for l := 1 to OnlineUsers^^[ActiveEntry]^^.theUser.scrnWidth - 1 do
 										aStr[l] := '_';
 									aStr := concat(ANSIToken, 'B', aStr, ANSIToken, 'P', CR, LF);
 									SendANSIString(aStr, true, procs);
 									for l := 1 to numUsersOnline do
 										if OnlineUsers^^[l] <> nil then
 											begin
-												if not OnlineUsers^^[l]^^.LoggedOn then
+												if ord(OnlineUsers^^[l]^^.LoggedOn) <> 1 then
 													aStr := '<Login>                                         '
 												else
 													begin
 														aStr := space_it(concat(OnlineUsers^^[l]^^.theUser.handle, ' #', longintString(OnlineUsers^^[l]^^.theUser.UserNumber)), 40, false, true);
-														aStr := concat(aStr, space_it(longintString(age(OnlineUsers^^[l]^^.theUser.born, procs)), 5, false, true));
+														aStr := concat(aStr, space_it(longintString(PDAge(OnlineUsers^^[l]^^.theUser.born, procs)), 5, false, true));
 														if OnlineUsers^^[l]^^.theUser.gender then
 															aStr := concat(aStr, 'M  ')
 														else

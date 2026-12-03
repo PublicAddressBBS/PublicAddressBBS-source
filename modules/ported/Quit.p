@@ -1,4 +1,5 @@
 unit PAQuit;
+{PA host: v1.0b4d6}
 
 {Copyright ©1992-1994, Colen Garoutte-Carson}
 {All Rights Reserved.}
@@ -10,18 +11,20 @@ interface
 uses
 	ClassicSDK, BBSHeaders;
 
-procedure MAIN (AllGlobals: allGlobalsPtr);
+{$I ProdNavigationTypes.inc}
+
+procedure MAIN (AllGlobals: PNGlobalsPtr);
 
 implementation
 
-procedure MAIN (AllGlobals: allGlobalsPtr);
+procedure MAIN (AllGlobals: PNGlobalsPtr);
 	begin
 		with AllGlobals^ do
-			if CompatRef = CompatReference then
+			if CompatRef = $0100B002 then
 				case Message of
 					XUserActive:
 						begin
-							popModule(procs);
+							{Prod leaves one parent frame; Dev popped twice.}
 							popModule(procs);
 						end;
 				end;

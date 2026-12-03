@@ -1,4 +1,5 @@
 unit PADisconnect;
+{PA host: v1.0b4d6}
 
 {Copyright ©1992-1994, Colen Garoutte-Carson}
 {All Rights Reserved.}
@@ -10,18 +11,16 @@ interface
 uses
 	ClassicSDK, BBSHeaders;
 
-procedure MAIN (AllGlobals: allGlobalsPtr);
+{$I ProdNavigationTypes.inc}
+
+procedure MAIN (AllGlobals: PNGlobalsPtr);
 
 implementation
 
-procedure MAIN (AllGlobals: allGlobalsPtr);
-	var
-		x, y: integer;
-		s1, s2: str255;
-		l, l1: longint;
+procedure MAIN (AllGlobals: PNGlobalsPtr);
 	begin
 		with AllGlobals^ do
-			if CompatRef = CompatReference then
+			if CompatRef = $0100B002 then
 				case Message of
 					XUserActive:
 						with OnlineUsers^^[ActiveEntry]^^ do
@@ -37,7 +36,6 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 										begin
 											if myprompt.curPrompt = 'Y' then
 												begin
-													doCR(2, procs);
 													ListTextFile('Disconnect', AppVRefNum, filesDir, false, procs);
 													longint(ModulePrivates^^[ModuleID]) := 2;
 												end
@@ -50,13 +48,7 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 										end;
 									2:
 										begin
-											GetDateTime(l);
-											l1 := l - loginTime;
-											l := l1 div 60;
-											x := l1 mod 60;
-											NumToString(l, s1);
-											NumToString(longint(x), s2);
-											SendANSIString(concat('You were connected ', s1, ' minutes, ', s2, ' seconds.'), true, procs);
+											{Prod delegates the final disconnect without Dev duration output.}
 											Disconnect(procs);
 										end;
 									otherwise

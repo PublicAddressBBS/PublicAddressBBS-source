@@ -1,7 +1,7 @@
 #requires -Version 7.2
 param(
     [Parameter(Mandatory)][ValidatePattern('^[A-Za-z][A-Za-z0-9]{0,26}$')][string]$Module,
-    [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9 -]{0,30}$')][string]$Name,
+    [ValidatePattern('^(?=.{1,31}$) ?[A-Za-z0-9][A-Za-z0-9 ()-]*$')][string]$Name,
     [string]$Toolchains = (Join-Path $env:LOCALAPPDATA 'PublicAddressBBS/toolchains'),
     [string]$OutputDirectory
 )

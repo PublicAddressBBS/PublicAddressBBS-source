@@ -1,5 +1,2 @@
-set receiverFile to (((path to desktop folder) as string) & "PA Module Receiver") as alias
-set startupFolder to path to startup items
-tell application "Finder"
-    make new alias file at startupFolder to receiverFile
-end tell
+-- Receivers must never be installed into Startup Items.
+display dialog "Start Build-Deploy on the host, then open the matching PA receiver. Receivers are no longer installed into Startup Items." buttons {"OK"} default button "OK"

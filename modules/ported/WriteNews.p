@@ -1,4 +1,5 @@
 unit PAWriteNews;
+{PA host: v1.0b4d6}
 {PA filename: Write News}
 
 {Copyright ©1992-1994, Colen Garoutte-Carson}
@@ -14,6 +15,8 @@ uses
 procedure MAIN (AllGlobals: allGlobalsPtr);
 
 implementation
+
+{$I ProdMailABI.inc}
 
 type
 	UserVarsHand = ^UserVarsPtr;
@@ -34,8 +37,8 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 		newsFolder: longint;
 		msgHead: MsgHeaderRec;
 	begin
-		with AllGlobals^ do
-			if CompatRef = CompatReference then
+		with PMHostPtr(AllGlobals)^ do
+			if CompatRef = $0100B002 then
 				case Message of
 					XConnect:
 						with OnlineUsers^^[ActiveEntry]^^ do
@@ -59,13 +62,21 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 											end;
 										2:
 											begin
-												err := GetDirID('News', appVRefNum, filesDir, newsFolder, procs);
-												if err = noErr then
-													if editorText <> nil then
+												err := PMGetDirID('News', appVRefNum, filesDir, newsFolder, procs);
+												if (err = noErr) and (editorText <> nil) then
 														begin
-															MsgHead.title := '';
+															{Preserve Prod's incomplete header initialization: unused string
+                                     tails AND FromFido/address/FileDir fields retain stack residue.
+                                     SystemNews reads date/body. For normal local news, false
+                                     IsECHO and ToFido bypass network export; empty FileAttach
+                                     bypasses directory lookup. These are real fields elsewhere,
+                                     not padding or safe default values.
+                                     See docs/prod-news-header-storage-trace.md.}
+                                    MsgHead.ToFido := false;
+                                    MsgHead.title := '';
 															MsgHead.fromUserNum := theUser.UserNumber;
-															MsgHead.fromUserName := theUser.handle;
+															{THINK copies length+characters only; MPW assignment copies tail bytes.}
+                                    PMCopyString(@theUser.handle,@MsgHead.fromUserName,59);
 															MsgHead.toUserNum := 0;
 															MsgHead.toUserName := 'System News';
 															MsgHead.anonymous := false;
@@ -77,13 +88,7 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 
 															if LoadConf(AppVRefNum, newsFolder, theConf, procs) = false then
 																begin
-																	with theConf^^ do
-																		begin
-																			MaxMsgs := 10;
-																			ConfOp := 1;
-																			AccessSec := 1;
-																			MessageLife := 60;	{Sticks around for 60 days}
-																		end;
+																	PMNewsDefaults(theConf);
 																	AddFolder(newsFolder, appVRefNum, 'MAIL', false, 0, procs);
 																end;
 															dummy := WriteMsg(theConf, editorText, MsgHead, procs);

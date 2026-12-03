@@ -1,0 +1,41 @@
+{
+  "MainMenu": {
+    "host": "v1.0b4d6",
+    "instances": [
+      {
+        "name": "Prompt",
+        "resources": "instances/MainMenu-1.rsrc"
+      }
+    ]
+  },
+  "LogInChain": {
+    "host": "v1.0b4d6",
+    "instances": [
+      {
+        "name": "WelcomeChain",
+        "resources": "instances/LogInChain-1.rsrc"
+      }
+    ]
+  },
+  "ShowFile": {
+    "host": "v1.0b4d6",
+    "instances": [
+      {
+        "name": "Main menu text",
+        "resources": "instances/ShowFile-1.rsrc"
+      },
+      {
+        "name": "WelcomeText",
+        "resources": "instances/ShowFile-2.rsrc"
+      },
+      {
+        "name": "Display Message",
+        "resources": "instances/ShowFile-3.rsrc"
+      },
+      {
+        "name": "MsgHelp",
+        "resources": "instances/ShowFile-4.rsrc"
+      }
+    ]
+  }
+}

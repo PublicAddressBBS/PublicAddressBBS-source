@@ -1,4 +1,6 @@
 unit PAEmail;
+{PA host: v1.0b4d6}
+{PA filename: Email}
 
 {Copyright ©1992-1994, Colen Garoutte-Carson}
 {All Rights Reserved.}
@@ -14,6 +16,8 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 
 implementation
 
+{$I ProdMailABI.inc}
+
 type
 	UserVarsHand = ^UserVarsPtr;
 	UserVarsPtr = ^UserVars;
@@ -25,13 +29,14 @@ type
 			counter: MsgNumIndexHand;
 			qScan: longint;
 			MsgHead: MsgHeaderRec;
+            OriginalHead: MsgHeaderRec; {Prod308: header before receipt/edit changes}
 			DisplayHand: handle;
 			ShowingMessage: boolean;
 			theConf: ConfHand;
 			theMsgText: charsPtr;
 			tempEditorText: CharsHandle;
 			hasTempText: boolean;
-			MyProtos: ProtoIndexHand;
+			MyProtos: PMProtoHand;
 			NumProtos: integer;
 			TheFile: FilesRec;
 		end;
@@ -50,6 +55,9 @@ type
 			AllowAnon: boolean;
 			AllowFile: boolean;
 		end;
+
+type
+ QuotePacketRec=record header:MsgHeaderRec;text:CharsHandle;textLength:LongInt end;
 
 var
 	Quit: AcceptHand;
@@ -98,14 +106,15 @@ function integerString (i: integer): str255;				{convert integer to string}
 
 procedure MAIN (AllGlobals: allGlobalsPtr);
 
-	procedure MyWrapHandle (var theText: CharsHandle; width: Byte);
+	procedure MyWrapHandle (var
+ theText: CharsHandle; width: Byte);
 		var
 			tempPtr: CharsPtr;
 		begin
 			if theText <> nil then
 				begin
 					HLock(handle(theText));
-					tempPtr := WordWrap(theText^, GetHandleSize(handle(theText)), width, AllGlobals^.procs);
+					tempPtr := WordWrap(theText^, GetHandleSize(handle(theText)), width, PMHostPtr(AllGlobals)^.procs);
 					disposHandle(handle(theText));
 					theText := CharsHandle(NewHandle(GetPtrSize(Ptr(tempPtr))));
 					BlockMove(Ptr(tempPtr), Ptr(theText^), GetPtrSize(Ptr(tempPtr)));
@@ -114,6 +123,7 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 		end;
 
 		var
+			caller:PMCallerPtr;
 			dummy: boolean;
 			tempChars: CharsHandle;
 			x, a, b, c: integer;
@@ -125,22 +135,39 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 			tempEditorLength: longint;
 			pb: HParamBlockRec;
 			Security: SecLevHand;
+            destinationID:Integer;
+            quotePacket:QuotePacketRec;
+            newAccountConf:ConfHand;
 	begin
-		with AllGlobals^ do
-			if CompatRef = CompatReference then
+		with PMHostPtr(AllGlobals)^ do
+			if CompatRef = $0100B002 then
 				begin
 					case Message of
+                        17: begin
+                            {Host MakeNewUserAcct broadcasts after assigning the new/reused ID.}
+                            if LoadConf(AppVRefNum,EMailDir,newAccountConf,procs) then begin
+                              l:=0;
+                              while HasNextMsgTo(newAccountConf,UserPtr(Incoming)^.UserNumber,0,l,procs) do
+                                dummy:=ToggleDeleteMsg(newAccountConf,l,procs)
+                            end
+                        end;
 						XInitialize:
 							begin
 								Quit := AcceptHand(NewHandle(sizeOf(AcceptRec)));
 								MoveHHi(handle(Quit));
 								Quit^^.TheChar := 'Q';
 								Quit^^.DisplayWord := 'Quit';
+								{Original $05C8 copies two longwords, including literal padding.}
+                                PMSetByte(Ptr(Quit^),7,-104);
 								Quit^^.MakePrompt := 'Q';
 								List := AcceptHand(NewHandle(sizeOf(AcceptRec)));
 								MoveHHi(handle(List));
 								List^^.TheChar := '?';
 								List^^.DisplayWord := 'List';
+                                {Original $0608 also copies the start of the next literal.}
+                                PMSetByte(Ptr(List^),7,-104);
+                                PMSetByte(Ptr(List^),8,4);
+                                PMSetByte(Ptr(List^),9,Ord('Q'));
 								List^^.MakePrompt := '?';
 							end;
 						XShutDown:
@@ -154,7 +181,7 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 									for x := 1 to numUsersOnline do
 										if OnlineUsers^^[x] <> nil then
 											with OnlineUsers^^[x]^^ do
-												if loggedOn then
+												if PMCallerFlag(OnlineUsers^^[x]^,898) then
 													if ModulePrivates^^[ModuleID] <> nil then
 														if UserVarsHand(ModulePrivates^^[ModuleID])^^.counter <> nil then
 															begin
@@ -170,8 +197,9 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 									MoveHHi(ModulePrivates^^[ModuleID]);
 									UserVarsHand(ModulePrivates^^[ModuleID])^^.stage := 1;
 								end;
-						XUserActive:
-							with OnlineUsers^^[ActiveEntry]^^ do
+						XUserActive: begin
+                            caller:=OnlineUsers^^[ActiveEntry]^;
+							with caller^ do
 								begin
 									HLock(ModulePrivates^^[ModuleID]);
 									with UserVarsHand(ModulePrivates^^[ModuleID])^^ do
@@ -192,11 +220,10 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 														curCount := 0;
 														whichOne := 0;
 														stage := 11;
-														UserAction := repeating;
-														aborted := false;
+														PMStartRepeating(procs);
 													end;
 												11:
-													if aborted then
+													if PMCallerFlag(caller,3680) then
 														stage := 14
 													else
 														begin
@@ -205,11 +232,10 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 																stage := 12
 															else
 																begin
-																	UserAction := None;
+																	PopAction(procs);
 																	if curCount = 0 then
 																		begin
-																			SendANSIString(concat(CR, LF, 'You have no mail.'), true, procs);
-																			stage := 1000;
+																																						stage := 999;
 																		end
 																	else
 																		stage := 14;
@@ -253,7 +279,7 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 												14:
 													begin
 														doCR(2, procs);
-														InputNumber(concat(ANSIToken, 'PSelect Message ', ANSIToken, 'P[', ANSIToken, '3', ANSIToken, 'BQ', ANSIToken, 'P)', ANSIToken, '3uit', ANSIToken, 'P/', ANSIToken, '3', ANSIToken, 'BL', ANSIToken, 'P)', ANSIToken, '3ist', ANSIToken, 'P/', ANSIToken, '3RETURN', ANSIToken, 'P=', ANSIToken, '3#1', ANSIToken, 'P] : '), 'LQ1234567890', 1, curCount, true, true, procs);
+														PMInputNumber(concat(ANSIToken, 'PSelect Message ', ANSIToken, 'P[', ANSIToken, '3', ANSIToken, 'BQ', ANSIToken, 'P)', ANSIToken, '3uit', ANSIToken, 'P/', ANSIToken, '3', ANSIToken, 'BL', ANSIToken, 'P)', ANSIToken, '3ist', ANSIToken, 'P/', ANSIToken, '3RETURN', ANSIToken, 'P=', ANSIToken, '3#1', ANSIToken, 'P] : '), 'LQ1234567890', 1, curCount, true, true, procs);
 														stage := 15;
 													end;
 												15:
@@ -266,8 +292,7 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 																curMesg := 0;
 																curCount := 0;
 																whichOne := 0;
-																UserAction := Repeating;
-																aborted := false;
+																PMStartRepeating(procs);
 																doCR(2, procs);
 																stage := 11;
 															end
@@ -289,6 +314,8 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 															if editorText^ <> nil then
 																disposHandle(handle(editorText));
 														editorText := ReadMessageByNum(theConf, counter^^[whichOne], qscan, MsgHead, procs);
+                                    if editorText<>nil then editorTextLength:=LoWord(GetHandleSize(Handle(editorText)));
+                                    OriginalHead:=MsgHead;
 														if MsgHead.ReturnRcpt then
 															if Msghead.FromUserNum > 0 then
 																begin
@@ -364,7 +391,7 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 													end;
 												1799:
 													begin
-														if aborted then
+														if PMCallerFlag(caller,3680) then
 															doCR(1, procs);
 														z[0] := chr(theUser.scrnWidth - 1);
 														for a := 1 to theUser.scrnWidth - 1 do
@@ -377,7 +404,7 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 														ShowingMessage := false;
 														HUnLock(handle(editorText));
 														doCR(1, procs);
-														InputNumber(concat(ANSIToken, 'PRead command ', ANSIToken, 'P[', ANSIToken, '3?', ANSIToken, 'P=', ANSIToken, '3Help', ANSIToken, 'P/', ANSIToken, '3RETURN', ANSIToken, 'P=', ANSIToken, '3Next', ANSIToken, 'P] : '), '?AQLRDF=-+1234567890', 1, curCount, true, true, procs);
+														PMInputNumber(concat(ANSIToken, 'PRead command ', ANSIToken, 'P[', ANSIToken, '3?', ANSIToken, 'P=', ANSIToken, '3Help', ANSIToken, 'P/', ANSIToken, '3RETURN', ANSIToken, 'P=', ANSIToken, '3Next', ANSIToken, 'P] : '), '?AQLRDF=-+1234567890', 1, curCount, true, true, procs);
 														stage := 19;
 													end;
 												19:
@@ -497,16 +524,17 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 																	whichOne := whichOne - 1;
 																if whichOne < 1 then
 																	begin
-																		SendANSIString(concat(CR, LF, LF, 'You have no mail.'), true, procs);
-																		stage := 1000;
+																		stage := 999;
 																	end
 																else
 																	begin
 {SetHandleSize(handle(counter), longint(curCount * sizeOf(longint)));}
-																		disposHandle(handle(counter));
+																		if counter<>nil then disposHandle(handle(counter));
 																		counter := BuildMsgToNumIndex(theConf, 0, theUser.usernumber, curCount, procs);
-																		curMesg := counter^^[whichOne];
-																		stage := 16;
+																		if counter<>nil then begin
+ curMesg := counter^^[whichOne];
+																		stage := 16 end
+ else begin DoCR(1,procs);stage:=999 end;
 																	end;
 															end
 														else
@@ -515,28 +543,19 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 																stage := 18;
 															end;
 													end;
-												24:
-													begin
-														tempEditorText := editorText;
-														tempEditorLength := editorTextLength;
-														hasTempText := true;
-														editorText := nil;	{Could hook a quoter here}
-														SendToModule('QUOT', tempEditorText, tempEditorLength, 'QUOT', procs);
-														stage := 25;
-													end;
-												25:
-													begin
-														disposeHandle(handle(tempEditorText));
-														hasTempText := false;
-														if MsgHead.FileAttach <> '' then
+
+                                24: begin
+                                    {Prod asks about deletion before invoking the quoter.}
+                                    if MsgHead.FileAttach <> '' then
 															YesOrNo(concat(ANSIToken, '3Delete mail and file attachment you are replying to ', ANSIToken, 'P[', ANSIToken, '3', ANSIToken, 'By', ANSIToken, 'P', '/', ANSIToken, '3', ANSIToken, 'BN', ANSIToken, 'P]? '), false, procs)
 														else
 															YesOrNo(concat(ANSIToken, '3Delete mail you are replying to ', ANSIToken, 'P[', ANSIToken, '3', ANSIToken, 'By', ANSIToken, 'P', '/', ANSIToken, '3', ANSIToken, 'BN', ANSIToken, 'P]? '), false, procs);
-														stage := 26;
+														stage := 25;
 													end;
-												26:
-													begin
-														if myPrompt.curPrompt = 'Y' then
+
+                                25: begin
+                                    stage:=26;
+                                    if myPrompt.curPrompt = 'Y' then
 															begin
 																if (MsgHead.fileAttach <> '') then
 																	if MsgHead.fileDir.DirID = EmailAttachDir then
@@ -565,20 +584,40 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 {curCount := curCount - 1;}
 {if whichOne > 0 then}
 {SetHandleSize(handle(counter), longint(curCount * sizeOf(longint)));}
-																		disposHandle(handle(counter));
+																		if counter<>nil then disposHandle(handle(counter));
 																		counter := BuildMsgToNumIndex(theConf, 0, theUser.usernumber, curCount, procs);
-																		curMesg := counter^^[whichOne];
+																		if counter<>nil then curMesg := counter^^[whichOne];
 																	end;
 															end;
-														with MySendRec do
+
+                                end;
+                                26: begin
+                                    tempEditorText:=editorText;
+                                    hasTempText:=tempEditorText<>nil;
+                                    quotePacket.header:=OriginalHead;
+                                    quotePacket.text:=editorText;
+                                    quotePacket.textLength:=editorTextLength;
+                                    editorText:=nil;
+                                    if quotePacket.text<>nil then
+                                      if PMFindModuleByType('QUOT',destinationID,procs) then
+                                        SendToModuleByID('QUOT',@quotePacket,0,destinationID,procs);
+                                    stage:=265
+                                end;
+                                265: begin
+                                    if hasTempText then begin
+                                      if tempEditorText<>nil then
+                                        if tempEditorText^<>nil then DisposeHandle(Handle(tempEditorText));
+                                      hasTempText:=false
+                                    end;
+                                    with MySendRec do
 															begin
 																sendTo := MsgHead.fromUserNum;
-																sendToString := MsgHead.fromUserName;
+																PMCopyString(@MsgHead.fromUserName,@sendToString,61);
 																toAnon := MsgHead.Anonymous;
 																if pos('RE: ', MsgHead.Title) = 0 then
 																	Title := concat('RE: ', MsgHead.Title)
 																else
-																	Title := MsgHead.Title;		{if blank will prompt for one}
+																	PMCopyString(@MsgHead.Title,@Title,51);		{if blank will prompt for one}
 																ToFido := MsgHead.FromFido;
 																ToFidoZone := MsgHead.FromFidoZone;
 																ToFidoI := MsgHead.FromFidoI;
@@ -586,15 +625,15 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 																AllowAnon := true;
 																AllowFile := true;
 															end;
-														SendToModule('SEND', @MySendRec, nil, 'SNDM', procs);
+														if PMFindModuleByType('SNDM',destinationID,procs) then
+                                        SendToModuleByID('SEND',@MySendRec,0,destinationID,procs);
 														stage := 27;
 													end;
 												27:
 													begin
 														if whichOne < 1 then
 															begin
-																SendANSIString(concat(CR, LF, LF, 'You have no mail.'), true, procs);
-																stage := 1000;
+																stage := 999;
 															end
 														else
 															stage := 16;
@@ -648,11 +687,11 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 																				z := MsgHead.toUserName;
 																				l := MsgHead.toUserNum;
 																				MsgHead.toUserNum := tempUser.userNumber;
-																				MsgHead.toUserName := tempUser.handle;
+																				PMCopyString(@tempUser.handle,@MsgHead.toUserName,59);
 																				Prefix(concat('Fwded from : ', theUser.handle, ' #', longintString(theUser.UserNumber), CR, LF, LF), editorText);
 																				dummy := LoadConf(AppVRefNum, emailDir, theConf, procs);
 																				dummy := WriteMsg(theConf, editorText, MsgHead, procs);
-																				MsgHead.toUserName := z;
+																				PMCopyString(@z,@MsgHead.toUserName,59);
 																				MsgHead.toUserNum := l;
 																				stage := 202;
 																			end;
@@ -676,7 +715,7 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 													end;
 												300: {Download file attachment}
 													begin
-														if localLogon then
+														if PMCallerFlag(caller,854) then
 															begin
 																SendANSIString(concat(CR, LF, LF, 'Cannot download file attachment locally.'), true, procs);
 																stage := 18;
@@ -684,7 +723,7 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 														else
 															begin
 																SendANSIString(concat(CR, LF, LF, 'Downloading file attachment.'), true, procs);
-																MyProtos := GetProtos(false, false, NumProtos, procs);
+																MyProtos := PMProtoHand(GetProtos(false, false, NumProtos, procs));
 																stage := 302;
 															end;
 													end;
@@ -693,32 +732,32 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 														SendANSIString(concat(CR, LF, LF, 'Q: Abort transfer'), true, procs);
 														if NumProtos > 0 then
 															for x := 1 to numprotos do
-																SendANSIString(concat(CR, LF, integerString(x), ': ', MyProtos^^[x].Name), true, procs);
+																SendANSIString(concat(CR, LF, MyProtos^^[x].Selector, ': ', MyProtos^^[x].Name), true, procs);
 														stage := 302;
 													end;
-												302:
-													begin
-														doCR(2, procs);
-														ClearPrompt(procs);
-														with myprompt do
-															begin
-																Promptline := concat(ansitoken, '4', ansitoken, 'BProtocol ', ansitoken, 'P(', ansitoken, '4', ansitoken, 'B?', ansitoken, 'P=', ansitoken, '4', ansitoken, 'BList', ansitoken, 'P) : ');
-																PromptLength := 1;
-																AllowChars := '?Q';
-																SetPromptType(AutoAccept, procs);
-																Capitalize := true;
-																LockAutos := true;
-																preserveANSIonCR := true;
-																NumberPrompt := true;
-																HighNum := numProtos;
-																lowNum := 0;
-																numAuto := 2;
-																autoAccepts[1] := Quit;
-																autoAccepts[2] := List;
-															end;
-														promptUser(procs);
-														stage := 303;
-													end;
+
+                                302: begin
+                                    DoCR(2,procs);ClearPrompt(procs);
+                                    with myPrompt do begin
+                                      s:=Concat(ANSIToken,'4',ANSIToken,'BProtocol ',ANSIToken,'P(',ANSIToken,'4',ANSIToken,'B?',ANSIToken,'P=',ANSIToken,'4',ANSIToken,'BList',ANSIToken,'P) : ');
+                                      PMCopyString(@s,Ptr(LongInt(caller)+908),255);PromptLength:=1;AllowChars:='?Q';PMSetByte(Ptr(caller),1169,-104);
+                                      SetPromptType(AutoAccept,procs);Capitalize:=Chr(1);
+                                      NumAuto:=NumProtos+2;
+                                      {Host owns these clones; globals Quit/List remain reusable.}
+                                      AutoAccepts[1]:=AcceptHand(NewHandle(SizeOf(AcceptRec)));
+                                      AutoAccepts[1]^^:=Quit^^;
+                                      AutoAccepts[2]:=AcceptHand(NewHandle(SizeOf(AcceptRec)));
+                                      AutoAccepts[2]^^:=List^^;
+                                      for x:=1 to NumProtos do begin
+                                        s:=Concat(AllowChars,MyProtos^^[x].Selector);PMCopyString(@s,Ptr(LongInt(caller)+1166),255);
+                                        AutoAccepts[x+2]:=AcceptHand(NewHandle(SizeOf(AcceptRec)));
+                                        AutoAccepts[x+2]^^.theChar:=MyProtos^^[x].Selector;
+                                        PMCopyString(@MyProtos^^[x].Name,@AutoAccepts[x+2]^^.DisplayWord,255);
+                                        AutoAccepts[x+2]^^.MakePrompt:=MyProtos^^[x].Selector
+                                      end
+                                    end;
+                                    PromptUser(procs);stage:=303
+                                end;
 												303:
 													begin
 														if myPrompt.curPrompt = '' then
@@ -729,15 +768,17 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 															stage := 301
 														else
 															begin
-																TheFile.FileName := MsgHead.FileAttach;
+																l:=PMWhichProtocol(myPrompt.curPrompt[1],NumProtos,MyProtos);
+                                    if l=0 then stage:=302 else begin
+                                    PMCopyString(@MsgHead.FileAttach,@TheFile.FileName,31);
 																TheFile.theDir := MsgHead.FileDir;
 																TheFile.FileSize := 0;
 																TheFile.UseMacBinary := true;
 																err := GetDrive(@TheFile.theDir.VolumeName, TheFile.theDir.VRefNum, true, procs);
 																checkErr(err, 'Email/GetDriveName', procs);
-																StringToNum(myPrompt.curPrompt, l);
-																ClearProtoInfo(DownloadProtoInfoHand, procs);
-																AddFileToQue(TheFile, DownloadProtoInfoHand, false, procs);
+
+																ClearProtoInfo(PMTransfer(caller,3718), procs);
+																AddFileToQue(TheFile, PMTransfer(caller,3718), false, procs);
 																EnterTransfer(false, false, MyProtos^^[l].ProtoID, MyProtos^^[l].SubProtoID, procs);
 																disposHandle(handle(MyProtos));
 																MyProtos := nil;
@@ -745,15 +786,20 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 																stage := 304;
 															end;
 													end;
+end;
 												304:
 													begin
-														if UploadProtoInfoHand^^.TransFailed then
+														if PMTransferFailed(caller,3722) then
 															SendANSIString(concat(CR, LF, LF, 'Download aborted!', CR, LF, LF), true, procs)
 														else
 															SendANSIString(concat(CR, LF, LF, 'Download successful...', CR, LF, LF), true, procs);
 														stage := 18;
 													end;
-												1000:
+												999: begin
+                                    SendANSIString(Concat(CR,LF,'You have no mail.'),true,procs);
+                                    stage:=1000
+                                end;
+                                1000:
 													begin
 														if editorText <> nil then
 															if editorText^ <> nil then
@@ -761,8 +807,9 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 																	disposHandle(handle(editorText));
 																	editorText := nil;
 																end;
-														DisposHandle(handle(counter));
-														counter := nil;
+														if counter<>nil then begin
+ DisposHandle(handle(counter));
+														counter := nil end;
 														dummy := SaveMsgQScan(theConf, theUser.userNumber, 0, qScan, procs);
 														doCR(1, procs);
 														stage := 1;
@@ -773,7 +820,8 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 										end;
 									HUnLock(ModulePrivates^^[ModuleID]);
 								end;
-						XDisconnect:
+                        end;
+                        XDisconnect:
 							with OnlineUsers^^[ActiveEntry]^^ do
 								begin
 									HLock(ModulePrivates^^[ModuleID]);

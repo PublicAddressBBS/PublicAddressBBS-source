@@ -1,6 +1,13 @@
 {
   "activeTarget": "local-dev",
   "targets": {
+    "prod": {
+      "hostVersion": "v1.0b4d6",
+      "transport": "guest-http",
+      "port": 18083,
+      "settingsDirectory": ".pa-local/prod",
+      "timeoutSeconds": 120
+    },
     "local-dev": {
       "transport": "guest-http",
       "port": 18082,

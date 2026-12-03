@@ -1,4 +1,5 @@
 unit PASystemNews;
+{PA host: v1.0b4d6}
 {PA filename: System News}
 
 {Copyright ©1992-1994, Colen Garoutte-Carson}
@@ -14,6 +15,8 @@ uses
 procedure MAIN (AllGlobals: allGlobalsPtr);
 
 implementation
+
+{$I ProdMailABI.inc}
 
 type
 
@@ -35,12 +38,12 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 		dummy: boolean;
 		newsFolder: longint;
 	begin
-		with AllGlobals^ do
-			if CompatRef = CompatReference then
+		with PMHostPtr(AllGlobals)^ do
+			if CompatRef = $0100B002 then
 				case Message of
 					XInitialize:
 						begin
-							err := GetDirID('News', appVRefNum, filesDir, newsFolder, procs);
+							err := PMGetDirID('News', appVRefNum, filesDir, newsFolder, procs);
 							CheckErr(err, 'Get News Dir', procs);
 							if err = NoErr then
 								longint(Modules^^[ModuleID]^^.privates) := newsFolder;
@@ -72,13 +75,7 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 													if LoadConf(AppVRefNum, longint(Modules^^[ModuleID]^^.privates), theConf, procs) = false then
 														begin
 															HLock(handle(theConf));
-															with theConf^^ do
-																begin
-																	MaxMsgs := 10;
-																	ConfOp := 1;
-																	AccessSec := 1;
-																	MessageLife := 60;	{Sticks around for 60 days}
-																end;
+															PMNewsDefaults(theConf);
 															HUnLock(handle(theConf));
 															AddFolder(longint(Modules^^[ModuleID]^^.privates), appVRefNum, 'MAIL', false, 0, procs);
 														end;
@@ -122,6 +119,9 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 													ShowingMessage := false;
 													SendANSIString(concat(ansitoken, 'P', CR, LF, '-------------------------------------------------------------------------------', CR, LF), true, procs);
 													HUnLock(handle(editorText));
+                                                {Prod$04A4 disposes the completed display before pausing.}
+                                                DisposeHandle(Handle(editorText));
+                                                editorText:=nil;
 													PausePrompt('[PAUSED]', procs);
 													stage := 5;
 												end;

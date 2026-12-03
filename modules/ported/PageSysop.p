@@ -1,4 +1,5 @@
 unit PAPageSysop;
+{PA host: v1.0b4d6}
 
 {Copyright ©1992-1994, Colen Garoutte-Carson}
 {All Rights Reserved.}
@@ -10,9 +11,12 @@ interface
 uses
 	ClassicSDK, BBSHeaders;
 
-procedure MAIN (AllGlobals: allGlobalsPtr);
+{$I ProdDisplayTypes.inc}
+
+procedure MAIN (AllGlobals: PDHostPtr);
 
 implementation
+{$I ProdDisplayABI.inc}
 
 type
 	ChatPrefsHand = ^ChatPrefsPtr;
@@ -28,7 +32,7 @@ var
 	PrefDlg: dialogPtr;
 	NumItems: integer;
 	myList: ListHandle;
-	tempAllGlobals: AllGlobalsPtr;
+	tempAllGlobals: PDHostPtr;
 
 procedure clobber (theDialog: DialogPtr);
 	var
@@ -135,7 +139,7 @@ procedure updateItemList (theDialog: dialogPtr; itemNo: integer);
 
 	end;
 
-procedure MAIN (AllGlobals: allGlobalsPtr);
+procedure MAIN (AllGlobals: PDHostPtr);
 	var
 		s: str255;
 		err: OSErr;
@@ -150,7 +154,7 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 		cSize: point;
 	begin
 		with AllGlobals^ do
-			if CompatRef = CompatReference then
+			if CompatRef = $0100B002 then
 				case Message of
 					XInitialize:
 						tempallGlobals := allglobals;
@@ -234,7 +238,7 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 										end;
 									2:
 										begin
-											if myprompt.curPrompt <> '' then
+											if PDInput(AllGlobals)^ <> '' then
 												begin
 													SendANSIString(concat(CR, LF, LF, 'Paging...', CR, LF), true, procs);
 													chatCallOn := true;
@@ -247,7 +251,7 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 															if soundHandle <> nil then
 																begin
 																	DetachResource(soundHandle);
-																	if not PlayAsyncSound(SoundHandle, ChatPrefsHand(GetResource('snd*', 0))^^.NumTimes, procs) then
+																	if Ord(PlayAsyncSound(SoundHandle, ChatPrefsHand(GetResource('snd*', 0))^^.NumTimes, procs)) <> 1 then
 																		for x := 1 to ChatPrefsHand(GetResource('snd*', 0))^^.NumTimes do
 																			SysBeep(1);
 																end
@@ -255,7 +259,7 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 																for x := 1 to ChatPrefsHand(GetResource('snd*', 0))^^.NumTimes do
 																	SysBeep(1);
 														end;
-													LogText(concat('  Paged: ', myprompt.curPrompt), false, procs);
+													LogText(concat('  Paged: ', PDInput(AllGlobals)^), false, procs);
 												end
 											else
 												doCR(1, procs);

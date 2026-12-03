@@ -1,503 +1,184 @@
 unit PAMainMenu;
 {PA filename: Main Menu}
-
-{Copyright ©1992-1994, Colen Garoutte-Carson}
-{All Rights Reserved.}
-
-{This source code may be modified and distributed freely, but only for use with}
-{Public Address BBS Software}
-
+{PA host: v1.0b4d6}
+{Production Main Menu and Prompt share this LNKS/PMPT engine.}
 interface
-uses
-	ClassicSDK, BBSHeaders;
-
-procedure MAIN (AllGlobals: allGlobalsPtr);
-
+uses ClassicSDK, BBSHeaders;
+procedure MAIN(AllGlobals:AllGlobalsPtr);
 implementation
-
-const
-	EditB = 5;
-	AddB = 6;
-	DeleteB = 7;
-	MenuItemList = 8;
-	ANSIName = 2;
-	ASCIIName = 3;
-
-	DefaultItem = 3;
-	Key = 5;
-	Displayed = 7;
-	ModKeyword = 9;
-	KeySL = 11;
-	FlagPU = 12;
-
+{$I ProdDisplayTypes.inc}
 type
-	MenuKeyHand = ^MenuKeyPtr;		{Starts with same data as AcceptHand, so is interchangable}
-	MenuKeyPtr = ^MenuKeyRec;
-	MenuKeyRec = record
-			TheChar: char;
-			DisplayWord: str255;
-			ModuleKeyword: str255;
-			KeySecLev: integer;
-			KeyFlag: integer;
-		end;
-
-	myMenuIndexHand = ^myMenuIndexPtr;
-	myMenuIndexPtr = ^myMenuIndexArr;
-	myMenuIndexArr = array[1..99999] of MenuKeyRec;
-
-	myAutosHand = ^myAutosPtr;
-	myAutosPtr = ^myAutos;
-	myAutos = array[1..99999] of AcceptHand;
-
+ MMBytePtr=^MMByte;
+ MMByte=packed record value:Byte end;
+ MMRulePtr=^MMRule;
+ MMRule=packed record
+  operation:Integer;matchCase,pad3:Byte;
+  comparison:string[81];keyword:string[11];pushCaller,pad99:Byte;
+ end;
+ MMChoicePtr=^MMChoice;
+ MMChoice=record trigger:Integer;displayText,makePrompt:Str255 end;
+ MMPromptPtr=^MMPrompt;
+ MMPrompt=packed record
+  kind:Integer;promptText,allowed,disallowed:Str255;
+  promptLength,replaceChar:Integer;numericOnly,pad775:Byte;
+  minimum,maximum:LongInt;background,pad785:Byte;
+  backgroundColor:Integer;capitalize,smartcaps,filter,pad791:Byte;
+  numChoices:Integer;
+ end;
+ MMPromptHandle=^MMPromptPtr;
 var
-	NumItems: integer;
-	Items: myAutosHand;
-	TheMenuHand: myMenuIndexHand;
-	QuestionMark: AcceptHand;
-	visPref: boolean;
-	PrefDlg: DialogPtr;
-	ItemList: ListHandle;
-	LastClickItem: integer;
-	LastClick: longint;
-	tempAllGlobals: AllGlobalsPtr;
-
-procedure ChangeMNUKItem (theItem: MenuKeyRec; WhichOne: integer);
-	begin
-		TheMenuHand^^[whichOne] := theItem;
-		ChangedResource(handle(TheMenuHand));
-		WriteResource(handle(TheMenuHand));
-		Items^^[whichOne]^^.TheChar := theItem.theChar;
-		Items^^[whichOne]^^.DisplayWord := theItem.DisplayWord;
-		Items^^[whichOne]^^.makePrompt := theItem.ModuleKeyword;
-	end;
-
-procedure AddMNUKItem (theItem: MenuKeyRec);
-	begin
-		NumItems := NumItems + 1;
-		sethandleSize(handle(TheMenuHand), NumItems * sizeOf(MenuKeyRec));
-		TheMenuHand^^[NumItems] := theItem;
-		ChangedResource(handle(TheMenuHand));
-		WriteResource(handle(TheMenuHand));
-		SetHandleSize(handle(items), NumItems * 4);
-		Items^^[NumItems] := AcceptHand(NewHandle(sizeOf(AcceptRec)));
-		Items^^[NumItems]^^.TheChar := theItem.theChar;
-		Items^^[NumItems]^^.DisplayWord := theItem.DisplayWord;
-		Items^^[NumItems]^^.makePrompt := theItem.ModuleKeyword;
-	end;
-
-procedure DeleteMNUKItem (whichOne: integer);
-	var
-		x: integer;
-	begin
-		disposHandle(handle(Items^^[whichOne]));
-		Items^^[whichOne]^ := nil;
-		if whichOne < NumItems then
-			begin
-				BlockMove(@Items^^[whichOne + 1], @Items^^[whichOne], 4 * (NumItems - whichOne));
-				BlockMove(@TheMenuHand^^[whichOne + 1], @TheMenuHand^^[whichOne], sizeOf(MenuKeyRec) * (NumItems - whichOne));
-			end;
-		NumItems := NumItems - 1;
-		SetHandleSize(handle(Items), NumItems * 4);
-		SetHandleSize(handle(TheMenuHand), NumItems * sizeOf(MenuKeyRec));
-		ChangedResource(handle(TheMenuHand));
-		WriteResource(handle(TheMenuHand));
-	end;
-
-function longcstr (i: longint): str255;				{convert integer to string}
-	var
-		t: str255;
-	begin
-		NumToString(i, t);
-		longcstr := t;
-	end;
-
-function cstr (i: integer): str255;				{convert integer to string}
-	var
-		t: str255;
-	begin
-		NumToString(i, t);
-		cstr := t;
-	end;
-
-procedure clobber (theDialog: DialogPtr);
-	begin
-
-		if theDialog = PrefDlg then
-			begin
-				visPref := false;
-				LDispose(ItemList);
-				UnlockModule(tempAllGlobals^.procs);
-			end;
-		disposeDialog(theDialog);
-
-	end;
-
-procedure close (theDialog: DialogPtr);
-	begin
-
-		BBSRmveDlog(theDialog, tempAllGlobals^.procs);
-
-	end;
-
-procedure Edit1event (item: integer; theEvent: EventRecord; theDialog: DialogPtr);
-	var
-		x: integer;
-		theItem: MenuKeyRec;
-		cSize: point;
-		s: str255;
-	begin
-
-		with tempAllGlobals^ do
-			case item of
-				OK:
-					begin
-						GetEB(theDialog, Key, @s, procs);
-						theItem.TheChar := s[1];
-						GetEB(theDialog, Displayed, @theItem.DisplayWord, procs);
-						GetEB(theDialog, ModKeyword, @theItem.ModuleKeyword, procs);
-						theItem.KeySecLev := GetEBVal(theDialog, KeySL, procs);
-						theItem.KeyFlag := GetCtlVal(theDialog, FlagPU, procs) - 1;
-						ChangeMNUKItem(theItem, lastClickItem + 1);
-						SetPt(cSize, 0, lastClickItem);
-						s := concat(TheMenuHand^^[lastClickItem + 1].TheChar, '/', TheMenuHand^^[lastClickItem + 1].DisplayWord, '/', TheMenuHand^^[lastClickItem + 1].ModuleKeyWord, '/', cstr(TheMenuHand^^[lastClickItem + 1].KeySecLev), ' ');
-						LSetCell(@s[1], length(s), cSize, ItemList);
-						BBSRmveDlog(theDialog, procs);
-					end;
-				Cancel:
-					BBSRmveDlog(theDialog, procs);
-				otherwise
-			end;
-
-	end;
-
-procedure DoEdit1Item (WhichItem: integer);
-	var
-		EditDlg: dialogPtr;
-		dummy: boolean;
-		itemType: integer;
-		item: handle;
-		box: rect;
-	begin
-		EditDlg := GetNewDialog(129, nil, pointer(-1));
-		with tempAllGlobals^ do
-			begin
-				dummy := BBSDialog(EditDlg, @Edit1event, @close, @clobber, true, procs);
-				QuasiModal(EditDlg, true, procs);
-				GetDItem(EditDlg, DefaultItem, itemType, item, box);
-				SetDItem(EditDlg, DefaultItem, itemType, handle(procs[DefaultUserItemProc]), box);
-				SetEB(EditDlg, Key, TheMenuHand^^[WhichItem].theChar, procs);
-				SetEB(EditDlg, Displayed, TheMenuHand^^[WhichItem].DisplayWord, procs);
-				SetEB(EditDlg, ModKeyword, TheMenuHand^^[WhichItem].ModuleKeyword, procs);
-				SetEBVal(EditDlg, KeySL, TheMenuHand^^[WhichItem].KeySecLev, procs);
-				SetCtlVal(EditDlg, FlagPU, TheMenuHand^^[WhichItem].KeyFlag + 1, procs);
-			end;
-		ShowWindow(EditDlg);
-	end;
-
-procedure Add1event (item: integer; theEvent: EventRecord; theDialog: DialogPtr);
-	var
-		x: integer;
-		theItem: MenuKeyRec;
-		cSize: point;
-		s: str255;
-	begin
-
-		with tempAllGlobals^ do
-			case item of
-				OK:
-					begin
-						GetEB(theDialog, Key, @s, procs);
-						theItem.TheChar := s[1];
-						GetEB(theDialog, Displayed, @theItem.DisplayWord, procs);
-						GetEB(theDialog, ModKeyword, @theItem.ModuleKeyword, procs);
-						theItem.KeySecLev := GetEBVal(theDialog, KeySL, procs);
-						theItem.KeyFlag := GetCtlVal(theDialog, FlagPU, procs) - 1;
-						if theItem.TheChar <> chr(0) then
-							if theItem.ModuleKeyword <> '' then
-								begin
-									AddMNUKItem(theItem);
-
-									x := LAddRow(1, (numItems - 1), ItemList);
-									SetPt(cSize, 0, (numItems - 1));
-									s := concat(TheMenuHand^^[numItems].TheChar, '/', TheMenuHand^^[numItems].DisplayWord, '/', TheMenuHand^^[numItems].ModuleKeyWord, '/', cstr(TheMenuHand^^[numItems].KeySecLev), ' ');
-									LSetCell(@s[1], length(s), cSize, ItemList);
-								end;
-						BBSRmveDlog(theDialog, procs);
-					end;
-				Cancel:
-					BBSRmveDlog(theDialog, procs);
-				otherwise
-			end;
-
-	end;
-
-procedure DoAdd1Item (WhichItem: integer);
-	var
-		EditDlg: dialogPtr;
-		dummy: boolean;
-		itemType: integer;
-		item: handle;
-		box: rect;
-	begin
-		EditDlg := GetNewDialog(129, nil, pointer(-1));
-		dummy := BBSDialog(EditDlg, @Add1event, @close, @clobber, true, tempAllGlobals^.procs);
-		QuasiModal(EditDlg, true, tempAllGlobals^.procs);
-		GetDItem(EditDlg, DefaultItem, itemType, item, box);
-		SetDItem(EditDlg, DefaultItem, itemType, handle(tempAllGlobals^.procs[DefaultUserItemProc]), box);
-		ShowWIndow(EditDlg);
-	end;
-
-procedure DoDelete1Item (WhichItem: integer);
-	begin
-		DeleteMNUKItem(WhichItem);
-		LDelRow(1, WhichItem - 1, ItemList);
-	end;
-
-procedure event (item: integer; theEvent: EventRecord; theDialog: DialogPtr);
-	var
-		dummy: boolean;
-		myPt, thePt: point;
-		now: longint;
-	begin
-
-		case item of
-			EditB:
-				begin
-					SetPt(myPt, 0, 0);
-					if LGetSelect(true, myPt, ItemList) then
-						begin
-							LastClickItem := myPt.v;
-							DoEdit1Item(myPt.v + 1)
-						end
-					else
-						SysBeep(1);
-				end;
-			AddB:
-				begin
-					DoAdd1Item(myPt.v + 1)
-				end;
-			DeleteB:
-				begin
-					SetPt(myPt, 0, 0);
-					if LGetSelect(true, myPt, ItemList) then
-						DoDelete1Item(myPt.v + 1)
-					else
-						SysBeep(1);
-				end;
-			MenuItemList:
-				begin
-					thePt := theEvent.where;
-					GlobalToLocal(thePt);
-					dummy := LClick(thePt, 0, ItemList);
-					SetPt(myPt, 0, 0);
-					if LGetSelect(true, myPt, ItemList) then
-						begin
-							now := tickCount;
-							if LastClickItem = myPt.v then
-								begin
-									if LastClick + GetDblTime >= now then
-										DoEdit1Item(LastClickItem + 1)
-									else
-										LastClick := now;
-								end
-							else
-								begin
-									LastClickItem := myPt.v;
-									LastClick := now;
-								end;
-						end
-					else
-						begin
-							LastClick := 0;
-							LastClickItem := -1;
-						end;
-				end;
-			otherwise
-		end;
-
-	end;
-
-procedure updateItemList (theDialog: dialogPtr; itemNo: integer);
-	var
-		itemType: integer;
-		item: handle;
-		box: rect;
-		myRegion: RgnHandle;
-	begin
-
-		GetDItem(theDialog, MenuItemList, itemType, item, box);
-		myRegion := NewRgn;
-		box.top := box.top - 1;
-		box.bottom := box.bottom + 1;
-		box.left := box.left - 1;
-		RectRgn(myRegion, box);
-		LUpdate(myRegion, ItemList);
-		DisposeRgn(myRegion);
-		FrameRect(box);
-
-	end;
-
-procedure MAIN (AllGlobals: allGlobalsPtr);
-	var
-		x, y, itemType: integer;
-		l1: longint;
-		dummy: boolean;
-		item: handle;
-		box, box2: rect;
-		cSize: point;
-		s: str255;
-	begin
-		with AllGlobals^ do
-			if CompatRef = CompatReference then
-				begin
-					case Message of
-						XInitialize:
-							begin
-								tempAllGlobals := allglobals;
-								handle(TheMenuHand) := GetResource('MNUK', 0);
-								if TheMenuHand = nil then
-									begin
-										handle(TheMenuHand) := NewHandle(0);
-										AddResource(handle(TheMenuHand), 'MNUK', 0, '');
-									end;
-								NumItems := GetHandleSize(handle(TheMenuHand)) div sizeOf(MenuKeyRec);
-								handle(Items) := NewHandle(NumItems * 4);
-								MoveHHi(handle(Items));
-								if NumItems > 0 then
-									for x := 1 to NumItems do
-										begin
-											handle(Items^^[x]) := NewHandle(SizeOf(acceptRec));
-											MoveHHi(handle(handle(Items^^[x])));
-											Items^^[x]^^.TheChar := TheMenuHand^^[x].TheChar;
-											Items^^[x]^^.DisplayWord := TheMenuHand^^[x].DisplayWord;
-											Items^^[x]^^.MakePrompt := TheMenuHand^^[x].ModuleKeyword;
-										end;
-								QuestionMark := AcceptHand(NewHandle(sizeOf(acceptRec)));
-								MoveHHi(handle(QuestionMark));
-								QuestionMark^^.TheChar := '?';
-								QuestionMark^^.DisplayWord := '?';
-								QuestionMark^^.MakePrompt := '?';
-							end;
-						XPref:
-							begin
-								if visPref then
-									SelectWindow(PrefDlg)
-								else
-									begin
-										visPref := true;
-										PrefDlg := GetNewDialog(128, nil, pointer(-1));
-										SetWTitle(PrefDlg, Modules^^[ModuleID]^^.name);
-										LockModule(procs);
-										dummy := BBSDialog(PrefDlg, @event, @close, @clobber, false, procs);
-										SetEB(PrefDlg, ANSIName, concat(Modules^^[ModuleID]^^.name, ' ANSI'), procs);
-										SetEB(PrefDlg, ASCIIName, concat(Modules^^[ModuleID]^^.name, ' ASCII'), procs);
-										GetFNum('Geneva', x);
-										SetDlgFont(x, 9, procs);
-										LastClick := 0;
-										LastClickItem := -1;
-										GetDItem(PrefDlg, MenuItemList, itemType, item, box);
-										SetDItem(PrefDlg, MenuItemList, itemType, @updateItemList, box);
-										box.right := box.right - SBarWidth;
-										SetRect(box2, 0, 0, 1, 0);
-										SetPt(cSize, 0, 0);
-										ItemList := LNew(box, box2, cSize, 0, PrefDlg, false, false, false, true);
-										if NumItems > 0 then
-											for y := 1 to NumItems do
-												begin
-													x := LAddRow(1, (y - 1), ItemList);
-													SetPt(cSize, 0, (y - 1));
-													s := concat(TheMenuHand^^[y].TheChar, '/', TheMenuHand^^[y].DisplayWord, '/', TheMenuHand^^[y].ModuleKeyWord, '/', cstr(TheMenuHand^^[y].KeySecLev), ' ');
-													LSetCell(@s[1], length(s), cSize, ItemList);
-												end; {for}
-										LDoDraw(true, ItemList);
-										ShowWindow(PrefDlg);
-									end;
-							end;
-						XUserActive:
-							with OnlineUsers^^[ActiveEntry]^^ do
-								begin
-									case longint(ModulePrivates^^[ModuleID]) of
-										0:
-											begin
-												if theUser.useANSI then
-													begin
-														if FileExists(concat(Modules^^[ModuleID]^^.name, ' ANSI'), AppVRefNum, filesDir, procs) then
-															ListTextFile(concat(Modules^^[ModuleID]^^.name, ' ANSI'), AppVRefNum, filesDir, false, procs)
-														else
-															ListTextFile(concat(Modules^^[ModuleID]^^.name, ' ASCII'), AppVRefNum, filesDir, false, procs);
-													end
-												else
-													ListTextFile(concat(Modules^^[ModuleID]^^.name, ' ASCII'), AppVRefNum, filesDir, false, procs);
-												longint(ModulePrivates^^[ModuleID]) := 1;
-											end;
-										1:
-											begin
-												doCR(1, procs);
-												ClearPrompt(procs);
-												with myprompt do
-													begin
-														y := 1;
-														if NumItems > 0 then
-															for x := 1 to NumItems do
-																if TheMenuHand^^[x].KeySecLev <= theUser.seclev then
-																	if (TheMenuHand^^[x].KeyFlag = 0) or (theUser.flags[TheMenuHand^^[x].KeyFlag]) then
-																		begin
-																			autoAccepts[y] := Items^^[x];
-																			y := y + 1;
-																		end;
-														autoAccepts[y] := QuestionMark;
-														LockAutos := true;
-														numAuto := y;
-														promptLine := concat('[', ANSIToken, '6', Modules^^[ModuleID]^^.name, ANSIToken, 'P] Command: ');
-														promptLength := 1;
-														for x := 1 to numAuto do
-															allowChars := concat(allowChars, autoAccepts[x]^^.TheChar);
-														filterInput := true;
-														SetPromptType(AutoAccept, procs);
-														capitalize := true;
-													end;
-												PromptUser(procs);
-												longint(ModulePrivates^^[ModuleID]) := 2;
-											end;
-										2:
-											begin
-												if myprompt.curPrompt = '' then
-													begin
-														doCR(1, procs);
-														longint(ModulePrivates^^[ModuleID]) := 1;
-													end
-												else if myprompt.curPrompt = '?' then
-													begin
-														if theUser.useANSI then
-															ListTextFile(concat(Modules^^[ModuleID]^^.name, ' ANSI'), AppVRefNum, filesDir, false, procs)
-														else
-															ListTextFile(concat(Modules^^[ModuleID]^^.name, ' ASCII'), AppVRefNum, filesDir, false, procs);
-														longint(ModulePrivates^^[ModuleID]) := 1;
-													end
-												else
-													begin
-														longint(ModulePrivates^^[ModuleID]) := 1;
-														pushModule(procs);
-														if LinkByKeyword(myprompt.curPrompt, procs) <> noErr then
-															begin
-																SendANSIString(concat(CR, LF, LF, 'There was an error linking.', CR, LF), true, procs);
-																popModule(procs);
-															end;
-													end;
-											end;
-										otherwise
-									end;
-								end;
-						XShutDown:
-							begin
-								for x := 1 to numItems do
-									DisposHandle(handle(items^^[x]));
-								ReleaseResource(handle(TheMenuHand));
-								DisposHandle(handle(items));
-								disposHandle(handle(QuestionMark));
-							end;
-					end;
-				end;
-
-	end;
+ savedHost:PDHostPtr;promptHandle:MMPromptHandle;links:Handle;numRules:Integer;
+ prefVisible,addingRow,editingRules:Boolean;
+ prefDialog,listDialog:DialogPtr;itemList:ListHandle;
+ lastClick:LongInt;lastRow,editRow:Integer;
+{$I ProdDisplayABI.inc}
+function Rule(n:Integer):MMRulePtr;
+begin Rule:=MMRulePtr(PDAt(links^,LongInt(n-1)*100)) end;
+function Choice(n:Integer):MMChoicePtr;
+begin Choice:=MMChoicePtr(PDAt(Ptr(promptHandle^),Integer(n*514+280))) end;
+procedure CopyString(source,dest:Ptr);
+begin BlockMove(source,dest,LongInt(MMBytePtr(source)^.value)+1) end;
+function Number(s:Str255):LongInt;
+var n:LongInt;
+begin StringToNum(s,n);Number:=n end;
+function NumberText(n:LongInt):Str255;
+var s:Str255;
+begin NumToString(n,s);NumberText:=s end;
+procedure UpperASCII(var s:Str255);
+var i:Integer;
+begin for i:=1 to Length(s) do if (s[i]>='a') and (s[i]<='z') then s[i]:=Chr(Ord(s[i])-32) end;
+function Matches(r:MMRulePtr;input:PDStringPtr;host:PDHostPtr):Boolean;
+var a,b:Str255;left,right,found:LongInt;ok:Boolean;
+begin
+ ok:=false;
+ case r^.operation of
+  1,2,3,4,5,6:begin
+   left:=Number(input^);right:=Number(r^.comparison);
+   case r^.operation of
+    1:ok:=left<right;2:ok:=left<=right;3:ok:=left=right;
+    4:ok:=left>=right;5:ok:=left>right;6:ok:=left<>right
+   end
+  end;
+  7,8,11,12:begin
+   if (r^.operation<=8) or (Length(input^)>=Length(r^.comparison)) then begin
+    CopyString(Ptr(input),@a);CopyString(@r^.comparison,@b);
+    if r^.operation=11 then a[0]:=b[0];
+    if r^.operation=12 then begin
+     {Original $34A0 starts one byte before the conventional suffix and
+      copies the entire input length. Preserve that historical comparison.}
+     if Length(a)>1 then BlockMove(@a[Length(a)-Length(b)],@a[1],Length(a));
+     a[0]:=b[0]
+    end;
+    if r^.matchCase<>1 then begin UpperASCII(a);UpperASCII(b) end;
+    ok:=a=b;if r^.operation=8 then ok:=not ok
+   end
+  end;
+  9,10:begin
+   if Length(input^)>=Length(r^.comparison) then begin
+    CopyString(Ptr(input),@a);
+    ok:=TextSearch(r^.comparison,CharsPtr(@a[1]),Length(input^),found,
+                   Boolean(r^.matchCase),host^.procs);
+    if r^.operation=10 then ok:=not ok
+   end else ok:=r^.operation=10
+  end;
+  13:ok:=true
+ end;
+ Matches:=ok
+end;
+procedure Initialize(host:PDHostPtr);
+var s:Str255;
+begin
+ addingRow:=false;savedHost:=host;
+ links:=GetResource('LNKS',0);
+ if links=nil then begin
+  links:=NewHandleClear(100);
+  if links<>nil then begin
+   AddResource(links,'LNKS',0,'');Rule(1)^.operation:=7;
+   Rule(1)^.comparison:='Q';Rule(1)^.keyword:='QUIT';
+   {The archived compiler copied eight literal bytes at $2ABC. These three
+    bytes sit beyond the Pascal string length, but are part of the resource.}
+   MMBytePtr(PDAt(links^,91))^.value:=8;
+   MMBytePtr(PDAt(links^,92))^.value:=0;MMBytePtr(PDAt(links^,93))^.value:=22
+  end
+ end;
+ if links=nil then promptHandle:=nil else begin
+  numRules:=GetHandleSize(links) div 100;HNoPurge(links);HLock(links);
+  promptHandle:=MMPromptHandle(GetResource('PMPT',0));
+  if promptHandle=nil then begin
+   promptHandle:=MMPromptHandle(NewHandleClear(1308));
+   if promptHandle<>nil then begin
+    AddResource(Handle(promptHandle),'PMPT',0,'');promptHandle^^.kind:=1;
+    s:=Concat(Chr(26),'P',Chr(26),'B[{module}] : ',Chr(26),'P');
+    CopyString(@s,@promptHandle^^.promptText);
+    promptHandle^^.promptLength:=1;promptHandle^^.capitalize:=1;
+    promptHandle^^.filter:=1;promptHandle^^.numChoices:=1;
+    Choice(1)^.trigger:=Ord('Q');Choice(1)^.displayText:='Quit';Choice(1)^.makePrompt:='Q';
+    {Likewise the eight-byte Quit literal copy at $2BB6 includes its tail.}
+    MMBytePtr(PDAt(Ptr(promptHandle^),801))^.value:=8;
+    MMBytePtr(PDAt(Ptr(promptHandle^),802))^.value:=2;
+    MMBytePtr(PDAt(Ptr(promptHandle^),803))^.value:=26
+   end
+  end;
+  if promptHandle<>nil then begin HNoPurge(Handle(promptHandle));HLock(Handle(promptHandle)) end
+  else begin ReleaseResource(links);links:=nil end
+ end
+end;
+procedure Active(host:PDHostPtr);
+var user:Ptr;i:Integer;r:MMRulePtr;found:Boolean;phase:LongInt;
+begin
+ if promptHandle=nil then begin PopModule(host^.procs);exit(Active) end;
+ user:=PDUser(host);phase:=LongInt(UserInfoPtr(user)^.ModulePrivates^^[host^.ModuleID]);
+ case phase of
+  0:begin
+   DoCR(1,host^.procs);ClearPrompt(host^.procs);SetPromptType(promptHandle^^.kind,host^.procs);
+   CopyString(@promptHandle^^.promptText,PDAt(user,908));
+   PDWordPtr(PDAt(user,1164))^:=promptHandle^^.promptLength;
+   CopyString(@promptHandle^^.allowed,PDAt(user,1166));CopyString(@promptHandle^^.disallowed,PDAt(user,1422));
+   PDWordPtr(PDAt(user,1696))^:=promptHandle^^.replaceChar;
+   MMBytePtr(PDAt(user,1686))^.value:=promptHandle^^.numericOnly;
+   PDLongPtr(PDAt(user,1692))^:=promptHandle^^.minimum;PDLongPtr(PDAt(user,1688))^:=promptHandle^^.maximum;
+   MMBytePtr(PDAt(user,1701))^.value:=promptHandle^^.background;
+   PDWordPtr(PDAt(user,1702))^:=promptHandle^^.backgroundColor;
+   MMBytePtr(PDAt(user,1684))^.value:=promptHandle^^.capitalize;MMBytePtr(PDAt(user,1685))^.value:=promptHandle^^.smartcaps;
+   MMBytePtr(PDAt(user,1679))^.value:=promptHandle^^.filter;
+   PDWordPtr(PDAt(user,1706))^:=promptHandle^^.numChoices;
+   {Host DoAutoAccept $31622 interprets these entries as direct pointers,
+    rather than handles. ClearPrompt $3049C skips their disposal when locked:
+    the choice records belong to our locked PMPT resource, not the caller.}
+   MMBytePtr(PDAt(user,2653))^.value:=1;MMBytePtr(PDAt(user,1704))^.value:=1;
+   for i:=1 to promptHandle^^.numChoices do PDPointerPtr(PDAt(user,1706+LongInt(i)*4))^:=Ptr(Choice(i));
+   PromptUser(host^.procs);
+   {Retain this caller, but re-read its private handle and current ModuleID.}
+   LongInt(UserInfoPtr(user)^.ModulePrivates^^[host^.ModuleID]):=1
+  end;
+  1:begin
+   LongInt(UserInfoPtr(user)^.ModulePrivates^^[host^.ModuleID]):=0;i:=1;found:=false;
+   while (i<=numRules) and not found do begin
+    r:=Rule(i);if HasAccess(r^.keyword,host^.procs) then found:=Matches(r,PDStringPtr(PDAt(user,2110)),host);
+    i:=i+1
+   end;
+   if found then begin
+    i:=i-1;LongInt(UserInfoPtr(user)^.ModulePrivates^^[host^.ModuleID]):=0;
+    if Rule(i)^.pushCaller<>0 then PushModule(host^.procs);
+    if LinkByKeyword(Rule(i)^.keyword,host^.procs)<>noErr then begin
+     PopModule(host^.procs);
+     SendANSIString(Concat(LF,Chr(26),'P',Chr(26),'2',Chr(26),'B',
+                     'There was an error linking!',CR,LF,LF),true,host^.procs)
+    end
+   end
+  end
+ end
+end;
+{$I MainMenuPrefs.inc}
+procedure MAIN(AllGlobals:AllGlobalsPtr);
+var host:PDHostPtr;
+begin
+ host:=PDHostPtr(AllGlobals);
+ if host^.CompatRef=$0100B002 then case host^.Message of
+  XInitialize:Initialize(host);
+  XShutdown:if promptHandle<>nil then begin ReleaseResource(Handle(promptHandle));ReleaseResource(links) end;
+  XPref:OpenPreferences;
+  XUserActive:Active(host)
+ end
+end;
 end.

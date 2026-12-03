@@ -1,4 +1,5 @@
 unit PAShowStats;
+{PA host: v1.0b4d6}
 
 {Copyright ©1992-1994, Colen Garoutte-Carson}
 {All Rights Reserved.}
@@ -10,11 +11,14 @@ interface
 uses
 	ClassicSDK, BBSHeaders;
 
-procedure MAIN (AllGlobals: allGlobalsPtr);
+{$I ProdDisplayTypes.inc}
+
+procedure MAIN (AllGlobals: PDHostPtr);
 
 implementation
+{$I ProdDisplayABI.inc}
 
-procedure MAIN (AllGlobals: allGlobalsPtr);
+procedure MAIN (AllGlobals: PDHostPtr);
 	var
 		x: integer;
 		z, s: str255;
@@ -30,7 +34,7 @@ procedure MAIN (AllGlobals: allGlobalsPtr);
 
 	begin
 		with AllGlobals^ do
-			if CompatRef = CompatReference then
+			if CompatRef = $0100B002 then
 				case Message of
 					XUserActive:
 						with OnlineUsers^^[ActiveEntry]^^ do

@@ -1,0 +1,404 @@
+{HISTORICAL ANALYSIS ONLY. Superseded on 2026-12-02 by the buildable Pascal
+ modules/ported/ANSISysOpChat.p and ANSISysOpChatPrefs.inc. Do not implement
+ from this provisional listing without consulting the final source: notably
+ its keyboard callback signature below was incomplete.
+
+ Public Address v1.0b4d6, ANSISysOpChat, XTRN 42.
+ First-pass Pascal-style pseudocode. Offsets refer to bytes in the original
+ resource. Symbolic host operations below describe observed calls. The full
+ v1 host types and the per-window keyboard callback ABI remain provisional.
+ Offsets identify the corresponding routines in the archived XTRN.
+
+ This file is a reading aid, not a Pascal unit accepted by the build engine.
+ check_ansisysopchat.py executes the archived machine code for paths, scrolling,
+ caller stages, cleanup, and preference save/disposal. It does not execute this
+ pseudocode or establish that the keyboard callback and file-picker/embed
+ branches are ready to compile.}
+
+type
+    Pane = record
+        topRow, leftColumn, width, height: Integer;
+    end;
+    Preferences = record              {PREF 0, 272 bytes}
+        sysop, caller: Pane;
+        backdrop: Str255;
+    end;
+    ScreenLine = record               {258 bytes per row}
+        ansiAttributes: Integer;
+        text: Str255;
+    end;
+
+{The module allocates $A20 bytes per connected caller. Known byte offsets:
+ $000 stage; $002 previous window key procedure; $006 SysOp prompt snapshot
+ (1810 bytes); $71C pending key byte count; $720 caller line handle;
+ $724 SysOp line handle; $728 pending key bytes; $920 saved SysOp string.
+ The host and the module both use relocatable Macintosh handles. Keep the
+ handle, not a cached pointer to its contents, across host calls that may
+ allocate memory. The caller prompt stays in the host record; the SysOp
+ prompt is swapped into that record only while processing a local key.}
+
+function FixPath(path: Str255): Str255;                           {$0056}
+begin
+    {Classic Mac paths use colons. A leading colon means relative to the BBS
+     directory, whose trailing colon must be removed before concatenation.
+     The original reads path[1] even when Length(path) is zero; callers should
+     not assume an empty Str255 has cleared bytes beyond its length byte.}
+    if path[1] = ':' then
+        return DropLastChar(HostApplicationDirectoryPath) + path;
+    return path;
+end;
+
+function SimplifyPath(path: Str255): Str255;                      {$0104}
+begin
+    {Keep portable backdrop paths relative when they are inside the BBS folder.
+     The retained colon is intentional: it is what FixPath recognises later.}
+    base := HostApplicationDirectoryPath;  {includes its trailing colon}
+    if (Length(path) >= Length(base)) and
+       PascalStringEqual(Copy(path, 1, Length(base)), base) then
+        return Copy(path, Length(base), Length(path) - Length(base) + 1);
+    return path;
+end;
+
+function SkipForward(columns: Integer): Str255;                   {$021A}
+begin
+    if columns <= 0 then return '';
+    return Escape + '[' + Decimal(columns) + 'C';
+end;
+
+procedure ScrollText(lines: LineHandle; top, left, height: Integer; terminal: TerminalPtr); {$02AE}
+begin
+    {Redraw the lower half in the upper half rather than issuing a terminal
+     scroll-region command. This lets the two panes scroll independently.
+     An odd-height pane keeps floor(height / 2) rows. The original skips the
+     copy entirely when that number is 0 or 1; preserve that unusual branch
+     when comparing behaviour, even though such panes are not useful.}
+    SetPos(top, left);
+    keep := height div 2;   {rows are numbered from 1 inside this routine}
+    if keep > 1 then
+        for row := 1 to keep do begin
+            oldLength := Length(lines^^[row].text);
+            lines^^[row] := lines^^[height - keep + row];
+            with lines^^[row] do begin
+                {Overwrite any tail left behind by a shorter replacement.}
+                padding := Spaces(Max(0, oldLength - Length(text)));
+                color := ANSIDifToString(GetCurrentANSI(terminal), ansiAttributes, terminal);
+                prefix := '';
+                if row > 1 then prefix := CR + LF + SkipForward(left - 1);
+                SendANSIString(prefix + color + text + padding, true);
+            end;
+        end;
+    {These rows are erased on screen, but their stored strings are not cleared.
+     The next caller line replaces the relevant entry. Tests check that the
+     backing buffer still has those strings, matching the archived routine.}
+    for row := keep + 1 to height do
+        SendANSIString(CR + LF + SkipForward(left - 1) +
+                       Spaces(Length(lines^^[row].text)), true);
+    SetPos(top + keep, left);
+end;
+
+procedure LockoutKeyProc;                                         {$05B8}
+begin
+    {Intentionally empty. Installed while the backdrop is being drawn.}
+end;
+
+procedure MyKeyProc(window: WindowPtr; keyByte: Byte);             {$05D6}
+begin
+    {The original also receives another word in its keyboard callback frame.}
+    {A window key can arrive while the host is serving another connection.
+     Restore this window's caller and module before touching prompt state or
+     resources, then unwind the saved host mode and prompt on return.}
+    PushMode;
+    host.flagAtAA := true;
+    SwitchToEntry(WindowRefConHandle(window)^^.entryNumber);
+    host.moduleID := savedModuleID;
+    UseResFile(host.modules[host.moduleID].resourceFile);
+    PushPrompt;
+    user := host.activeUser;
+    previousInputFlag := user.flagAtAA6;
+    if not previousInputFlag then GetPos(savedRow, savedColumn);
+    user.flagAtAA6 := true;
+    savedFlagAA8 := user.flagAtAA8;
+    Lock(user.chatState);
+    state := user.chatState^^;
+    savedString := user.stringAt06;
+    user.stringAt06 := '';
+    user.prompt := state.sysopPrompt;
+
+    {The prompt reader may consume only part of a keyboard sequence. Retain
+     the remainder so the next key continues the same sequence rather than
+     discarding it. The original does not visibly bound pendingCount here;
+     the keyboard callback ABI and buffer limit need validation before porting.}
+    state.pendingKeys[state.pendingCount] := keyByte;
+    Inc(state.pendingCount);
+    consumed := 0;
+    echoText := '';
+    {Indirect callback from the live prompt at user + $A40. The callback
+     receives the pending bytes, their count, a consumed count, and output.}
+    RunPromptInputCallback(user, state.pendingKeys, state.pendingCount, consumed, echoText);
+    if consumed < state.pendingCount then begin
+        BlockMove(@state.pendingKeys[consumed], @state.pendingKeys[0],
+                  state.pendingCount - consumed);
+        state.pendingCount := state.pendingCount - consumed;
+    end else state.pendingCount := 0;
+    if echoText <> '' then begin
+        RestorePromptCursorAndColor(user);
+        user.stringAt06 := state.sysopString;
+        SendANSIString(echoText, true);
+        state.sysopString := user.stringAt06;
+        GetPos(user.prompt.row, user.prompt.column);
+        user.prompt.attributes := GetCurrentANSI(user.terminal);
+    end;
+    if not user.flagAtAA6 then begin
+        Lock(state.sysopLines);
+        {The original uses row minus two as a zero-based index here, even
+         though the SysOp top row is configurable. Do not silently describe
+         this as row minus prefs.sysop.topRow; only the default top row is 2.}
+        state.sysopLines^[user.prompt.row - 2] := (user.lineAttributes, user.lineText);
+        if user.prompt.row = prefs.sysop.topRow + prefs.sysop.height - 1 then
+            ScrollText(state.sysopLines, prefs.sysop.topRow, prefs.sysop.leftColumn,
+                       prefs.sysop.height, user.terminal)
+        else begin
+            RestorePromptCursorAndColor(user);
+            DoCR(1);
+            SendANSIString(SkipForward(prefs.sysop.leftColumn - 1), true);
+        end;
+        Unlock(state.sysopLines);
+        user.lineText := user.excess;
+        user.excess := '';
+        user.flagAtA50 := true;
+        ReprintPrompt;
+    end;
+    state.sysopPrompt := user.prompt;
+    user.stringAt06 := savedString;
+    Unlock(user.chatState);
+    user.flagAtAA6 := previousInputFlag;
+    if not previousInputFlag then SetPos(savedRow, savedColumn);
+    user.flagAtAA8 := savedFlagAA8;
+    PopPrompt;
+    PopMode;
+end;
+
+procedure DisposePreferences(dialog: DialogPtr);                  {$0B4C, CLOBBER}
+begin
+    {The host owns the dialog's lifetime. Release the code pin only when its
+     registered disposal callback runs; closing requests removal, not an
+     immediate unload while this callback is still executing.}
+    if dialog = prefsDialog then begin
+        prefsOpen := false;
+        UnlockModule;
+    end;
+    DisposeDialog(dialog);
+end;
+
+procedure SaveAndClosePreferences(dialog: DialogPtr);             {$0B9E, CLOSE}
+begin
+    {Controls 2,4,6,8 hold the SysOp geometry. Controls 10,12,14,16
+     hold the caller geometry. The order is top, left, width, height.}
+    ReadEightGeometryFields(prefsDialog, prefs);
+    prefs.backdrop := GetEB(prefsDialog, 18);
+    ChangedResource(prefsHandle);
+    WriteResource(prefsHandle);
+    BBSRmveDlog(dialog);
+end;
+
+procedure HandlePreferencesEvent(item: Integer);                  {$0D34, EVENT}
+begin
+    case item of
+        19: begin  {Set File}
+            file := StandardGetFile('TEXT');
+            if not file.accepted then return;
+            SetEB(prefsDialog, 18, SimplifyPath(file.absolutePath));
+            previousFile := CurResFile;
+            ref := HOpenResFile(file.volume, file.directory, file.name, 4);
+            if ref <> -1 then begin
+                UseResFile(ref);
+                embedded := GetResource('CHAT', 128);
+                if embedded <> nil then begin
+                    ShowEightGeometryFields(prefsDialog, embedded^^);
+                    ReleaseResource(embedded);
+                end;
+                CloseResFile(ref);
+            end;
+            UseResFile(previousFile);
+        end;
+        20: begin  {Open}
+            path := GetEB(prefsDialog, 18);
+            if path = '' then begin SysBeep(5); return end;
+            path := FixPath(path);
+            if not FileExists(path, 0, 0) then
+                if CreateBackdropFile(0, 0, path, 'PBAD', 'TEXT') <> noErr then begin
+                    SysBeep(5); return
+                end;
+            HostSlot040C(path, 0, 0);  {invoked by the Open button}
+        end;
+        21: begin  {Embed settings in backdrop}
+            previousFile := CurResFile;
+            path := FixPath(GetEB(prefsDialog, 18));
+            ref := OpenResFile(path);
+            if ref = -1 then begin CreateResFile(path); ref := OpenResFile(path) end;
+            if ref <> -1 then begin
+                UseResFile(ref);
+                embedded := GetResource('CHAT', 128);
+                if embedded = nil then begin
+                    embedded := NewHandleClear($110);
+                    {The archive reads ID 128 but adds ID 0 on this branch.
+                     That mismatch is an original defect, not a new resource
+                     convention to copy into a future corrected implementation.}
+                    if embedded <> nil then AddResource(embedded, 'CHAT', 0, '');
+                end;
+                if embedded <> nil then begin
+                    ReadEightGeometryFields(prefsDialog, embedded^^);
+                    ChangedResource(embedded);
+                    WriteResource(embedded);
+                    ReleaseResource(embedded);
+                end;
+                CloseResFile(ref);
+            end;
+            UseResFile(previousFile);
+        end;
+    end;
+end;
+
+procedure Main(host: HostPtr);                                    {$11E2}
+begin
+    if host.signature <> $0100B002 then return;
+    case host.message of
+        XInitialize: begin                                        {$140E}
+            savedHost := host;
+            savedModuleID := host.moduleID;
+            prefsHandle := GetResource('PREF', 0);
+            if prefsHandle = nil then begin
+                prefsHandle := NewHandleClear($110);
+                if prefsHandle = nil then return;
+                AddResource(prefsHandle, 'PREF', 0, '');
+                prefs.sysop := (2, 1, 80, 11);
+                prefs.caller := (14, 1, 80, 11);
+                ChangedResource(prefsHandle);
+                WriteResource(prefsHandle);
+            end;
+            Lock(prefsHandle);
+            if not FileExists(FixPath(prefs.backdrop), 0, 0) then
+                LogErrorString('Unable to locate ANSIChat backdrop screen.', 'ANSIChat');
+            Unlock(prefsHandle);
+        end;
+        XShutdown: if prefsHandle <> nil then ReleaseResource(prefsHandle);  {$1522}
+        XPref: begin                                              {$1232}
+            if prefsHandle = nil then return;
+            if prefsOpen then begin SelectWindow(prefsDialog); return end;
+            prefsOpen := true;
+            prefsDialog := GetNewDialog(128, nil, Pointer(-1));
+            SetWTitle(prefsDialog, host.currentModule.name);
+            LockModule;
+            BBSDialog(prefsDialog, HandlePreferencesEvent, SaveAndClosePreferences,
+                      DisposePreferences, false);
+            SetDlgFont(FontNumber('Geneva'), 9);
+            ShowEightGeometryFields(prefsDialog, prefs);
+            SetEB(prefsDialog, 18, prefs.backdrop);
+            ShowWindow(prefsDialog);
+        end;
+        XConnect: begin                                           {$1534}
+            if prefsHandle = nil then return;
+            user.chatState := NewHandleClear($A20);
+            if user.chatState = nil then
+                LogErrorString('Error allocating userdata', 'ANSISysOpChat:1')
+            else MoveHHi(user.chatState);
+        end;
+        XUserActive: begin                                        {$1628}
+            if (prefsHandle = nil) or (user.chatState = nil) then return;
+            Lock(user.chatState);
+            state := user.chatState^^;
+            case state.stage of
+                0: begin                                         {$16A2}
+                    {The backdrop may take more than one host turn to finish.
+                     Suppress local keys until the next stage installs the
+                     real editor and sets up both prompt snapshots.}
+                    state.sysopString := '';
+                    state.pendingCount := 0;
+                    LockModule;
+                    state.previousKeyProc := GetWindowKeyProc(user.window);
+                    SetWindowKeyProc(user.window, LockoutKeyProc);
+                    SendANSIString(ANSIToken + 'P', true);
+                    ClearScreen;
+                    ListTextFile(FixPath(prefs.backdrop), 0, 0, false);
+                    user.flagAtAD4 := false;
+                    user.flagAtAD3 := false;
+                    state.stage := 1;
+                end;
+                1: begin                                         {$176C}
+                    SetWindowKeyProc(user.window, MyKeyProc);
+                    SetPos(prefs.caller.topRow, prefs.caller.leftColumn);
+                    InputString('', '', prefs.caller.width - 1, 0, false,
+                                false, false, false, false, chr(0));
+                    user.stringAt58E := chr(12);
+                    user.flagAtA3E := true;
+                    user.flagAtA58 := true;
+                    GetPos(user.prompt.row, user.prompt.column);
+                    user.flagAtA5C := true;
+                    user.prompt.attributes := GetCurrentANSI(user.terminal);
+                    state.sysopPrompt := user.prompt;
+                    state.sysopPrompt.maxLength := prefs.sysop.width - 1;
+                    state.sysopPrompt.row := prefs.sysop.topRow;
+                    state.sysopPrompt.column := prefs.sysop.leftColumn;
+                    {The original does not check these two allocations before
+                     publishing stage 2. Unlike failed outer-state allocation,
+                     failure here is not a demonstrated safe path.}
+                    state.callerLines := NewHandleClear(prefs.caller.height * 258);
+                    state.sysopLines := NewHandleClear(prefs.sysop.height * 258);
+                    state.stage := 2;
+                end;
+                2: begin                                         {$18C0}
+                    Lock(state.callerLines);
+                    rowIndex := user.prompt.row - prefs.caller.topRow;
+                    state.callerLines^[rowIndex] := (user.lineAttributes, user.lineText);
+                    if user.prompt.row = prefs.caller.topRow + prefs.caller.height - 1 then
+                        ScrollText(state.callerLines, prefs.caller.topRow,
+                                   prefs.caller.leftColumn, prefs.caller.height, user.terminal)
+                    else begin
+                        RestorePromptCursorIfNeeded(user);
+                        DoCR(1);
+                        SendANSIString(SkipForward(prefs.caller.leftColumn - 1), true);
+                    end;
+                    Unlock(state.callerLines);
+                    user.lineText := user.excess;
+                    user.excess := '';
+                    user.flagAtA50 := true;
+                    ReprintPrompt;
+                end;
+            end;
+            Unlock(user.chatState);
+        end;
+        {Only the outer state handle is freed by this archived branch. Neither
+         this branch nor XExitSysOpChat frees callerLines or sysopLines. The
+         executable test reproduces that leak; it is not evidence of correct
+         ownership or a recommendation for the eventual Pascal port.}
+        XDisconnect: if (prefsHandle <> nil) and (user.chatState <> nil) then
+            DisposeHandle(user.chatState);                        {$15C0}
+        XExitSysOpChat: begin                                     {$1A5E}
+            if (prefsHandle = nil) or (user.chatState = nil) then return;
+            SetWindowKeyProc(user.window, state.previousKeyProc);
+            UnlockModule;
+            state.stage := 0;
+            if user.inSysOpChat then begin
+                SendANSIString(ANSIToken + 'P', true);
+                ClearScreen;
+                SendANSIString('Exiting ' + ANSIToken + 'B' + 'SysOp' +
+                               ANSIToken + 'P' + ' chat...' + CR + LF + LF, true);
+                HostSlot0408;
+            end;
+        end;
+    end;
+end;
+
+function CreateBackdropFile(volume, dirID, name, creator, fileType): OSErr;  {$207C}
+begin
+    status := HCreateParameterBlock(volume, dirID, name);
+    if status = noErr then begin
+        status := HGetFileInfoForName(volume, dirID, name, info);
+        if status = noErr then begin
+            info.creator := creator;
+            info.fileType := fileType;
+            status := HSetFileInfoForName(volume, dirID, name, info);
+        end;
+    end;
+    return status;
+end;
