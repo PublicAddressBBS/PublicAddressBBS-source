@@ -1,13 +1,14 @@
 # Recovered production modules
 
-Latest accepted batch: **FileScan, Hier, MsgNewScan, SetUserDirectory,
-SetUserFile and Text File**. Complete Pascal, independent reviews, executable
-comparisons, paired native terminal and preference checks, and final installed
-readback pass. The tested builds are deployed through the normal engine, with
-all original passive resources restored. See the
-[native acceptance record](docs/remaining-prod-native-acceptance.md) and
-[public validation summary](docs/prod-restoration-validation.md).
-No identified fidelity gap remains in this batch. UseModem remains deferred.
+Latest restoration: **UseModem**, completing the stock Prod Pascal set.
+Independent review, 920 original/rebuilt executable comparisons and 10
+actual-host executions pass. Its live TCP-port rejection matches all 76
+original output bytes; the installed code matches the tested build. Serial
+success paths use the user-authorized modeled host and scripted peer, not
+physical modem hardware. Native preference UI was not exercised; its actual
+registered callbacks were tested in the executable comparisons. See the
+[recovery notes](docs/usemodem-restoration.md) and
+[native record](docs/usemodem-native-acceptance.md).
 
 Detailed transcripts, installed readbacks and the generated validation report
 under `.pa-local/prod-restoration` are workstation-only evidence, excluded from
@@ -22,7 +23,7 @@ modules, not every third-party add-on or protocol/driver in the archive collecti
 | Stock set | Module files | Distinct executable implementations | Source status |
 | --- | ---: | ---: | --- |
 | Dev v0.9b9 | 30 | 28 | All 28 have recovered/ported Pascal. SysOp Menu shares Main Menu code; System Info shares ShowText code. |
-| Prod v1.0b4d6 | 62 | 52 | 51 implementations across 61 files restored, accepted and deployed; UseModem deferred. |
+| Prod v1.0b4d6 | 62 | 52 | All 52 implementations across 62 files restored and deployed; UseModem uses the authorized mocked serial validation described below. |
 
 The first twenty-four restored Prod files are the seven ChatRoom modules, both IfANSI
 instances, ANSISysOpChat, SenseANSI, TelnetOut, both Message Base instances,
@@ -31,13 +32,15 @@ PickThread, Post, Post Reply and DeleteMsg. The subsequent 31 files are listed
 in the retained-source batch below. Their older Dev counterparts required
 production ABI and behavior deltas; they were not used unchanged as replacements.
 
-The final six restored files are FileScan, Hier, MsgNewScan, SetUserDirectory,
+The next six restored files are FileScan, Hier, MsgNewScan, SetUserDirectory,
 SetUserFile and Text File. Their
 [independent review](docs/remaining-prod-independent-review.md),
 [host trace](docs/user-path-and-hier-host-trace.md) and
 [native acceptance](docs/remaining-prod-native-acceptance.md) record the evidence.
-UseModem is the only stock Prod implementation outside the accepted inventory;
-it remains deferred until its serial path can be tested.
+UseModem completes the stock inventory. Its
+[host trace](docs/usemodem-host-trace.md) and
+[independent review](docs/usemodem-independent-review.md) document the final
+restoration and explicit hardware-validation boundary.
 
 Additional configured copies share older-source counterparts: WelcomeChain
 uses LoginChain code; Display Message, Main menu text, MsgHelp and WelcomeText
@@ -702,3 +705,54 @@ command are removed. The user-approved daily call limit of 200 is unchanged.
 | Hier | `351dddc7b6f2e819885f623b67f489b08ce4aca1d9df068fa827a51920d3609a` |
 | SetUserDirectory | `9b68cc310fb5d17e3568109e79213e5ea7d5f1043911bba1d17e396d6be9dc14` |
 | SetUserFile | `82a83f7c6d9e43234d04459e4672f869746f19c9e423cb533036f5347d67afbe` |
+
+## UseModem — PASS and deployed with mocked serial validation, 2026-12-03
+
+The final stock implementation is complete in
+[UseModem.p](modules/ported/UseModem.p), with its five original passive resources
+in `modules/resources/UseModem.rsrc`. It builds through the same engine as the
+other modules. The user authorized mocked serial validation in place of waiting
+for physical modem hardware.
+
+[Recovery notes](docs/usemodem-restoration.md) map every original routine from
+the stock v1.0b4d6 XTRN 42: preference read/write at `$0280/$02C6`, disposal/close
+at `$035A/$0398`, and the dispatcher at `$03EC`. The source preserves the
+264-byte private record, event subscriptions, exact forwarded/output bytes,
+callback order and original preferences. There are no deliberate behavior
+extensions or corrections to original defects in this restoration.
+
+The [independent review](docs/usemodem-independent-review.md) is complete.
+**920 original/rebuilt executable comparisons pass**: 379 main cases and 541
+independent boundary cases. These execute both modules, registered preference
+callbacks and reentrant terminal-disconnect events. They cover two callers,
+port contention, context changes, all-byte traffic, split peer replies, exact
+Boolean/mode gates, allocation failures, resource saves and relocation. Tests
+caught and corrected a ShowWindow mismatch; independent review corrected an
+intermediate InvalRect regression back to the original ValidRect.
+
+The [host trace](docs/usemodem-host-trace.md) resolves the legacy constructor's
+hidden initialization flag, driver Terminal string, port ownership, terminal
+mode, ANSI filtering and eventual disconnect states. **10 actual-host execution
+checks pass**, with explicit OS/UI/driver boundaries. These establish host
+semantics separately from the original/rebuilt module comparisons.
+
+The tested 3,090-byte Pascal XTRN 42 SHA-256 is
+`aba7582aa4944c633b232f9c6c42e0f4e8d8ea4e3c338e0cf65d9e5f0b1bf724`.
+The complete MacBinary SHA-256 is
+`ca7f5b6e83c417781bacab3a03c4bbe67b27ec04a3496700774ecd629f35282e`.
+Original XTRN 42 is 3,002 bytes, SHA-256
+`7c353b63afcff2d592ff1238c7a7dda678fa86ae49ead926ec2b15280d1ae13e`.
+
+The rebuilt module is installed through the normal receiver. Its live TCP-port
+rejection and return to Main Menu match **all 76 original bytes**, including
+ANSI and line endings, without normalization. Installed code matches the
+tested hash. See the [native record](docs/usemodem-native-acceptance.md) for
+readback and cleanup evidence.
+
+Physical UART, modem, line signaling and telephone-network interoperability
+are not claimed tested. Native preference UI was not exercised because guest
+mouse control was unreliable; the settings remained unchanged. The actual
+registered save/disposal callbacks passed original/rebuilt execution tests.
+No identified Pascal or host-ABI fidelity question remains open. This is
+acceptance under the user's best-available/mocked-validation instruction,
+not a claim of physical-modem acceptance.

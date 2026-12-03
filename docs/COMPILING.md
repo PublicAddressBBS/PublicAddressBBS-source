@@ -42,11 +42,11 @@ Use `-Module 'Main Menu'` to select that Finder instance alone;
 `-Module MainMenu` selects both Main Menu and Prompt. The default VS Code task
 uses `local-dev`, so supply `-Target prod` explicitly for Prod work.
 
-Current acceptance covers 51 Prod implementations across 61 installed files,
-including FileScan, Hier, MsgNewScan, SetUserDirectory, SetUserFile and Text File.
-Their normal Pascal builds passed paired executable and native comparisons,
-native preference checks and installed-resource readback. UseModem remains
-deferred until its serial path can be tested.
+All 52 stock Prod implementations, spanning 62 module files, now have Pascal
+sources in the normal build. The first 51 passed paired executable and native
+acceptance. UseModem's serial bridge passes original/rebuilt comparisons with
+a modeled host and scripted peer; physical modem compatibility is untested.
+The module index records native checks and installed-resource readback separately.
 
 Run `./cross-build/Build-Deploy.ps1 -Target prod` with the Prod BBS stopped. When the host is waiting to install, open **PA Prod Receiver**. On another guest, save the current receiver source as a stay-open application named **PA Prod Receiver**. Do not run Dev and Prod receivers together or put either in Startup Items. The applet uses port 18083 and replaces files in their existing folders anywhere under `Desktop:PublicAddress:Prod:Modules`. It keeps the previous Finder files with both forks under `Prod:Module Rollback`. Restart the Prod BBS after installation and deployment completion are confirmed. See the [production module index](../dev-newmodules.md) for source and acceptance status.
 
@@ -103,6 +103,15 @@ The tool records only resources that differ from the built package and always ta
 
 The Windows build uses the recovered Pascal callback instructions for the BBS and Apple's classic interfaces for Toolbox calls. The compiler uses MPW's far code and far data modes so references to deferred Toolbox callbacks can be relocated alongside private variables. The packager adapts the linked segment for the BBS's movable `XTRN 42` resource while preserving the host's A5 register. Unsupported segment layouts and initializers produce a build error. The compiler emits a source-level error when a routine exceeds its branch range. For large routines, split logical sections into procedures as in [Transfers](../modules/ported/Trans.p).
 
+UseModem builds with `./cross-build/Build-Deploy.ps1 -Target prod -Module UseModem -BuildOnly`.
+Its [validation commands](usemodem-restoration.md#validation-status) compare the
+original and rebuilt module against a modeled serial host and execute the
+original host's terminal constructor and close paths. The tests cover byte
+forwarding, competing callers, disconnect callbacks and preferences; they do
+not require a physical modem. Actual serial-device compatibility remains a
+hardware check. UseModem borrows an existing idle serial port, selected by its
+port-number preference; a Telnet port cannot serve as that serial port.
+
 A variable-length `STR ` resource holds a length byte followed by that many characters. When moving it into or out of a `Str255`, copy exactly the length byte and the text. MPW can generate a 256-byte copy for a whole-string assignment. [ShowText](../modules/ported/ShowFile.p) demonstrates the bounded read and write.
 
 To reproduce the Windows checks, stage the modules as above and use a separate Windows Python 3.10+ environment with Unicorn 2.1.4 installed.
@@ -121,8 +130,8 @@ The Dev checks below describe the original Windows toolchain acceptance.
 The retained sources have since gained Prod ABI and behavior changes and are
 host-tagged accordingly; they are not automatically built for the older Dev
 host. Current Prod acceptance, including actual transfer-peer tests, is recorded
-in [dev-newmodules.md](../dev-newmodules.md). All 51 restored Prod implementations
-are accepted and deployed; UseModem is the sole deferred stock implementation.
+in [dev-newmodules.md](../dev-newmodules.md). UseModem completes the stock Prod
+Pascal set, with its serial validation boundary documented above.
 
 The VS Code New module task created WinHello and the default Build compiled and delivered it alongside the 28 recovered modules. After a Dev restart, H at the main menu printed `Hello from WinHello.` and returned to the menu.
 

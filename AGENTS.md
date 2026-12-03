@@ -179,6 +179,32 @@ docs/remaining-prod-native-acceptance.md. Accepted Prod inventory is now
 implementation and is still explicitly deferred until its serial path can
 be tested. The approved daily call limit remains 200.
 
+On 2026-12-03 the user authorized proceeding with UseModem now, using mocked
+serial/modem tests where possible and the best available validation otherwise.
+This supersedes the earlier hardware-based deferral. Preserve the original
+behavior, complete the Pascal implementation and independent review, and
+distinguish executable comparisons with a modeled serial host from tests on
+actual modem hardware. Do not claim physical-modem acceptance from mocks.
+
+UseModem is now complete Pascal, independently reviewed and deployed through
+the normal engine under that authorization. 920 original/rebuilt comparisons
+and 10 actual-host executions pass. Tests exercise simultaneous callers,
+port contention, complete byte forwarding, context changes, real reentrant
+terminal-end callbacks, preferences and ownership. Host tracing resolves the
+legacy constructor's Terminal initialization string, ANSI filtering Boolean,
+port stages and deferred teardown. Live TCP-port rejection matches all 76
+original bytes without normalization; installed XTRN matches the tested build.
+Physical serial/modem interoperability remains untested. Native preference UI
+was not exercised because guest mouse control was unreliable; its actual
+registered callbacks passed executable comparisons and settings are unchanged.
+No identified source/ABI fidelity finding remains open. All 52 stock Prod
+implementations across 62 files now have restored, deployed Pascal. See
+docs/usemodem-restoration.md, docs/usemodem-native-acceptance.md and the module
+index for exact acceptance scope; do not describe UseModem as still deferred.
+Final readback preserves every original UseModem passive resource and the
+complete pretest Main Menu fork. The temporary U route is removed, receivers
+have exited, and Prod is running with no callers or error entries after cleanup.
+
 Deployment receivers must not run automatically at boot. Both old receiver
 Startup Items aliases were moved to Desktop:Disabled Receiver Startup after
 a URL Access Scripting type-10 system error. The revised host retains a single
