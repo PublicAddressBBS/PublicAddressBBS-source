@@ -2,96 +2,99 @@
 
 ## Which version is supported?
 
-**Public Address Redux v1.1** is the download to run. Both Dev and Prod use
-the **v1.0b4d6** host interface, the newest recovered version. If you're
-writing a module, start in `modules/ported`. The older v0.9b9 Rev A source
-in `modules/original` is there for historical reference.
+Run **Public Address Redux v1.1** on both Dev and Prod. If you're writing a
+module, the version to look for in the Pascal is **v1.0b4d6**. That's the
+newest classic host we recovered, and its module interface is the one Redux
+uses. You'll find the maintained source in `modules/ported`.
 
 ## How did older source become current Pascal?
 
-Surviving source was compared with the v1.0b4d6 module disassembly, decompiled
-analysis and host implementation. Production differences were merged into the
-Pascal. Missing modules were reconstructed from those same inputs, with host
-tracing used to establish data layouts, callbacks, ownership and behavior.
+The last source kit we have is v0.9b9 Rev A. The later v1.0b4d6 StuffIt
+archive gave us something equally valuable for this job, a working board
+with the actual modules it shipped. Where the older Pascal survived, we
+compared it with the later module to find what had changed. Where the source
+was missing, we followed the original 68k instructions and checked the
+decompiled C against them. When a callback's purpose was unclear, we
+followed it into Public Address itself to see what the host did for the module.
 
-Independent reviews and execution comparisons checked original and rebuilt
-machine code. Applicable native tests checked terminal output, preferences,
-multiple callers, transfers and storage. Finite tests are evidence, not a proof
-of every possible behavior. UseModem's serial success paths were checked with
-a modeled host and scripted peer; physical modem interoperability and its native
-preference UI were not exercised. Its preference callbacks were executed in tests.
+We reviewed the Pascal independently and ran the original and rebuilt
+modules under matching conditions to compare their calls, output and state.
+Some questions called for a running board, including what two callers see
+in ChatRoom and what a module saves when you close its preferences dialog.
+The work included terminal sessions, transfers and storage tests as applicable
+to each module. If you want to make a comparison of your own, the source
+repository includes the original StuffIt archive. [Stock distribution](../archives/README.md)
 
-The build compiles the maintained Pascal against the current resources. The
-stock archive gives you the original modules if you want to compare behaviour.
+One limit matters if you're planning a dial-up board. We exercised UseModem's
+serial exchanges with a scripted peer and its preference callbacks in tests.
+A physical modem and a session in the native preferences dialog are still
+untested.
 
 ## Is BBSHeaders.pas a complete v1.0b4d6 SDK?
 
-No. It retains compatible declarations from the surviving older SDK, including
-callbacks still used by current modules. Its historical `AllGlobals`,
-`UserInfo` and terminal records must not be assumed to describe current memory.
+No. The old header still has useful constants and callbacks. The difficulty
+comes when you read a record the host owns. A field name in the v0.9b9
+`AllGlobals`, `UserInfo` or terminal record can look perfectly sensible even
+though v1.0b4d6 keeps that value somewhere else.
 
-New modules use `CurrentHost.inc`, which declares the verified current
-signature (`$0100B002`), event at byte 152 and callback table at byte 274.
-The new-module command generates this form automatically.
+A new module starts with `CurrentHost.inc`, which describes the part of the
+host record it needs to answer an event. It checks the signature
+(`$0100B002`), reads the event at byte 152, and finds the callback table at
+byte 274. The module generator puts this include in the starter for you.
 
-Larger current layouts and callback details live in the relevant production
-includes and local module declarations: for example `ProdNavigationTypes.inc`,
-`ProdEditorABI.inc` and `ChatRoomAPI.inc`. These are recovered current
-interfaces. They were not obtained by simply relabeling the old SDK. A single,
-complete replacement SDK header has not been reconstructed. Use the matching
-current view when accessing more host state; preserve its documented packing.
+If you need to go further into host state, look at the module that already
+does that job. Navigation, the editor and ChatRoom use
+`ProdNavigationTypes.inc`, `ProdEditorABI.inc` and `ChatRoomAPI.inc`
+respectively, alongside their local declarations. Each describes the fields
+recovered for that part of the board. Keep its packing when you use it.
+Together these declarations cover the maintained modules. A complete
+replacement SDK header remains outside what we've recovered.
 
 ## Why are there 52 implementations, 56 source units and 62 files?
 
-The stock distribution has 52 distinct executable implementations. Some
-variants have separate Pascal entry units, producing 56 source units. Six
-additional configured modules reuse those compiled units with different names,
-keywords or resources. Examples include Prompt and WelcomeText.
+You'll see the reason in Finder. **Main Menu** and **Prompt** have their
+own names and settings, but they both run code from `MainMenu.p`. The
+build compiles that unit once and packages it with each set of resources.
 
-These are modules required by the current BBS, not obsolete versions. Their
-descriptively named templates are in `modules/resources/configured`, mapped
-by `packages.json`. Each output is compiled through the same build engine.
+Across the stock board there are 52 distinct executable implementations.
+Some variants have separate Pascal entry units, which brings the source
+count to 56. Six more configured packages bring the number of installed
+module files to 62. The names and corresponding resource templates are in
+`modules/resources/packages.json` and `modules/resources/configured`.
+[Installed module list](../dev-newmodules.md)
 
 ## How does a fresh guest get the receiver?
 
-The prepared QEMU guest has both receivers on its desktop. For your own
-guest, use the ready-made MacBinary applets or generate matching source
-with `Prepare-Guest.ps1`. If you generate source, transfer it into the Mac, then
-compile/save it once in Mac OS 9 Script Editor as a stay-open application.
-[Receiver setup](https://github.com/PublicAddressBBS/PublicAddressBBS/blob/main/environment/readme.md#deploying-modules)
-
-The Windows host cannot start a receiver that is not running. The receiver
-initiates HTTP requests; a readiness handshake confirms its version, selected
-target and stopped-BBS check. Launch it manually after Deploy asks for it.
-It exits at completion or failure and must not run automatically at boot.
+On the prepared QEMU disk, look on the desktop for **PA Module Receiver**
+(Dev) and **PA Prod Receiver**. If you set up your own guest, expand the
+supplied MacBinary applets on the Mac. You can also use `Prepare-Guest.ps1`
+to generate AppleScript for a different address, then compile it in Mac OS 9
+Script Editor and save it as a stay-open application. [Receiver setup](COMPILING.md#fresh-mac-os-9-guest)
 
 ## Can an API remove the manual steps?
 
-The active receiver already provides the deployment transport: readiness,
-inventory, package download, acknowledgement and completion use HTTP.
-It does not expose a guest application-launch API while stopped.
+You still need someone at the Mac to open the receiver. The applet makes
+the connection back to Windows, which is why you start Deploy first.
+When you see `Host listening on port`, quit the BBS you're updating and
+open its receiver. Keep the applets out of Startup Items.
 
-Emulator-specific controls can send input or manage the VM, but those are not
-a portable Mac OS file-installation service. We keep first installation and
-receiver launch explicit rather than requiring an always-running guest agent.
-Bootstrap source generation, change detection, missing-file recovery, packaging,
-rollback and installation acknowledgements are automated.
+From there the two sides use HTTP to agree on the target and confirm the BBS
+is closed. The receiver locates the installed modules, downloads any packages
+the board needs, saves the files it replaces and reports back to Windows.
+It quits when the batch ends. To launch it remotely from cold, you'd need
+control of the emulator or another program already running on the Mac.
 
 ## How is the Redux host version updated?
 
-The application remains **Public Address**. The Redux release displays
-`(2026) v1.1`, with `Redux by: Limping Ninja` and `2026` between the original
-copyright and acknowledgements. Original credits and artwork remain intact.
-These are intentional display and Finder metadata changes. The underlying
-host and module ABI remain based on v1.0b4d6; the stock archive stays unchanged.
+The release number belongs to the Public Address application. The splash
+still has the original art and credits, with `Redux by: Limping Ninja` and
+`2026` between the copyright and acknowledgements. Finder's version and
+the release on the splash come from `cross-build/host-release.json`.
 
-`cross-build/host-release.json` holds the release version. Run `build.ps1 Host`
-with the original application's data and resource forks to produce a full
-MacBinary application; see [the build instructions](COMPILING.md#host-release).
-The build updates the picture, both original version-drawing paths, and Finder
-version resources together. It validates the expected baseline fields and
-rejects unrecognized artwork. It changes no machine instructions.
-
-Always build from the preserved original forks, not a previously branded
-output. Host installation is separate from module deployment and requires
-the target BBS to be stopped. Keep the previous application for rollback.
+For a new release, run `build.ps1 Host` with the original v1.0b4d6
+application's data and resource forks. It checks the original artwork
+and version fields, then updates the picture, both places that draw the
+version, and the Finder version resources. The executable instructions
+and the v1.0b4d6 module interface carry over from the original application.
+The resulting MacBinary file is ready to expand on the Mac after you quit
+the BBS and save the previous application. [Building a host release](COMPILING.md#host-release)

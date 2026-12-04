@@ -1,191 +1,212 @@
 # Building and deploying
 
-You can work on a Public Address module in your Windows editor and build
-it there with MPW Pascal. The build produces a MacBinary package with the
-code and resources the Mac needs. Install it on your Dev board to see the
-change in a caller session. Redux uses the **v1.0b4d6** host interface.
+You can do a whole evening's Pascal work on Windows with the Mac switched
+off. The point where you need the board is when you want to see what a caller
+sees. The same build command that compiles a module can send it to Dev, where
+you can try it over Telnet before you put it on Prod.
 
 ## Windows setup
 
-Run from the repository root:
+Open PowerShell in the folder that contains `build.ps1` and run the installer.
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\cross-build\Install-DevEnvironment.ps1
 ```
 
-Setup installs missing Windows tools and the checksum-pinned MPW toolchain,
-then builds locally. The guest need not be running. Generated files go under
-`cross-build/out`, which is excluded from Git.
+It installs any missing Windows tools, checks the downloaded MPW toolchain
+against its checksum, and runs a local build. You'll find the generated files
+in `cross-build/out`. Use PowerShell 7 for the build commands below.
 
 ## Fresh Mac OS 9 guest
 
-The prepared QEMU environment comes with both boards and receivers. If you
-already have a Mac OS 9 guest, expand the Redux StuffIt download inside it.
-[Public Address Redux downloads](https://github.com/PublicAddressBBS/PublicAddressBBS/releases)
+If you're using the prepared QEMU disk, both boards and their receivers
+are already in place. You can go straight to [Everyday commands](#everyday-commands).
 
-Put the board you want to deploy to in one of these locations:
+For your own guest, expand the Redux StuffIt archive inside Mac OS 9.
+Put the host application and its `Modules` folder directly inside the
+appropriate board folder on the Mac desktop. Each board gets its own
+copy of the files. These are the defaults in the Windows launcher.
 
-- `Desktop:PublicAddress:Dev:`
-- `Desktop:PublicAddress:Prod:`
+| Board folder on the Mac | Guest Telnet socket | Where to call from Windows |
+| --- | --- | --- |
+| `Desktop:PublicAddress:Dev:` | `5555` | `localhost:5555` |
+| `Desktop:PublicAddress:Prod:` | `23` | `localhost:2323` |
 
-The host application and `Modules` folder must be directly inside that folder.
-Configure a MacTCP/Telnet port in Public Address for terminal access. Dev and
-Prod must use distinct listening ports if you run both simultaneously.
-The reference Windows launcher forwards `localhost:5555` to guest port 5555 for
-Dev and `localhost:2323` to guest port 23 for Prod. Configure those guest ports
-with matching QEMU forwards. For the Windows launcher and service setup, see
-[Running Your BBS](https://github.com/PublicAddressBBS/PublicAddressBBS/blob/main/running-your-bbs.md).
+Set the socket in the board's MacTCP/Telnet port preferences and make sure
+the QEMU forwarding rule connects it to the Windows port in the same row.
+The operator's guide covers the first call and Windows service setup.
+[Public Address Redux downloads](https://github.com/PublicAddressBBS/PublicAddressBBS/releases) · [Running Your BBS](https://github.com/PublicAddressBBS/PublicAddressBBS/blob/main/running-your-bbs.md)
 
-Use the matching receiver included with the QEMU image. If you're setting up
-your own guest or changing broker addresses, generate receiver source on
-Windows:
+### Set up the receivers
+
+The receiver is a little Mac application that installs the module you're
+building on Windows. For the default QEMU setup you can expand the supplied
+receiver applets on the Mac. If your guest needs a different address or port,
+build a receiver with those settings. [Supplied applets](https://github.com/PublicAddressBBS/PublicAddressBBS/blob/main/environment/readme.md#deploying-modules)
 
 ```powershell
 ./cross-build/Prepare-Guest.ps1 -Target local-dev
 ```
 
-Use `-Target prod` to generate the Prod receiver's endpoint instead.
+That writes the Dev receiver's AppleScript to
+`cross-build/out/bootstrap/Receiver.txt`. Copy it to the Mac using a transfer
+disk or shared folder. If you'd rather fetch it in the Mac's browser, add
+`-Serve` to the command and open `http://10.0.2.2:18084/` in the guest.
+Once you've copied the source, Ctrl+C closes the temporary web server.
 
-Copy `cross-build/out/bootstrap/Receiver.txt` into the guest using a transfer
-disk or a shared-folder method your emulator supports. Open the text in Mac OS
-9 Script Editor, compile, and save as an **Application**, with **Stay Open**
-selected. Name it exactly **PA Module Receiver** for Dev or **PA Prod Receiver**
-for Prod. Keep it on the Desktop or in the corresponding BBS folder.
+Open the source in Mac OS 9 Script Editor, compile it, and save it as an
+**Application** with **Stay Open** selected. Name the Dev app **PA Module
+Receiver**. For Prod, run the same command with `-Target prod` and save that
+app as **PA Prod Receiver**. Both commands write `Receiver.txt` in the same
+place, so finish saving the first app before you generate the second.
 
-Alternatively, use `-Serve` and open `http://10.0.2.2:18084/` in the guest's
-browser. Stop that bootstrap server with Ctrl+C after copying the source.
-It serves setup files only; it neither installs the BBS nor starts the receiver.
+Keep the applets on the desktop or with their respective boards. Each runs
+only when you've got an install waiting on Windows, then quits. **Keep both
+out of Startup Items.** If you have an older protocol-1 receiver, replace it
+with the current applet so it can identify its target to the build tools.
 
-The default guest address `10.0.2.2` is intended for QEMU user-mode networking
-on the same Windows host. Check your emulator's networking configuration.
-For a guest on another machine, supply
-`-BrokerAddress <Windows-address>`. Configure the destination's
-`listenAddress` to the Windows interface reachable by that guest, and use the
-same address for the optional bootstrap server's `-ListenAddress`. The default
-listener is loopback. Permit the selected ports through the firewall only for
-your intended guest network. This local deployment protocol has no authentication
-and should not be exposed to the Internet.
-
-**Do not put receivers in Startup Items.** They run for one deployment session
-and quit. The host checks their protocol-2 readiness handshake. A protocol-1
-receiver must be replaced using the setup steps above.
+On a local QEMU guest, `10.0.2.2` is how the Mac reaches Windows. If the
+guest runs on another machine, pass the Windows address as `-BrokerAddress`
+when generating the script. Set that target's `listenAddress` in
+`cross-build/targets.json` to a Windows interface the guest can reach.
+The temporary source server takes the same address via `-ListenAddress`.
+Both listeners default to loopback. Limit access to your guest network if
+you change that, since the deployment connection has no authentication.
 
 ## Everyday commands
+
+From the root of the source checkout, `Status` tells you which modules need
+a build. `Build` compiles them with MPW Pascal and packs their code and Mac
+resources into MacBinary files. Both commands work offline.
 
 ```powershell
 ./build.ps1 Status
 ./build.ps1 Build
-./build.ps1 Deploy
+```
+
+When you're ready to put a change on Dev, run Deploy. With a fresh checkout
+the default target is `local-dev`. You can use `-Module` to pick one module
+or leave it out to check the whole set.
+
+```powershell
+./build.ps1 Deploy -Target local-dev -Module ChatRoom
+```
+
+Let Windows do the build while Dev is still running. When the terminal says
+`Host listening on port`, quit **Public Address Dev** on the Mac and open
+**PA Module Receiver**. The receiver connects back to Windows to ask what
+needs installing. Once Deploy finishes and the receiver and **URL Access
+Scripting** have quit, start Dev again and call it on port 5555.
+
+In VS Code, **Ctrl+Shift+B** runs Deploy for the configured default target.
+The other tasks let you run Build or Status on its own. Compiler errors
+show up in the Problems panel, so you can go straight back to the Pascal
+line that needs attention.
+
+After you've tried the module on Dev, the corresponding command for the
+live board is below. Wait for the listener, quit the Prod application,
+and open **PA Prod Receiver** this time. When the install finishes and the
+receiver and helper have quit, bring Prod back up and call port 2323.
+
+```powershell
 ./build.ps1 Deploy -Target prod -Module ChatRoom
 ```
 
-`Status` shows what needs a build and what the receiver last acknowledged.
-`Build` compiles and packages your modules, so you can do either from Windows
-while the Mac is off. When you're ready to install, `Deploy` builds the selected
-modules and asks the receiver what's installed. It sends packages that have
-changed, are missing from the guest, or haven't been acknowledged before.
-If two installed files share a module name, resolve the duplicate before
-retrying the deployment.
-
-1. Save your Pascal changes.
-2. Run Deploy and wait for `Host listening on port` in the Windows terminal.
-3. Quit the BBS you're updating, then open **PA Module Receiver** for Dev
-   or **PA Prod Receiver** for Prod. The receiver connects to Windows and
-   needs the BBS closed while it replaces files.
-4. Once Deploy finishes and the receiver and URL Access Scripting have exited,
-   reopen the BBS and call in to check the change.
-
-In VS Code, Ctrl+Shift+B runs Deploy for the default Dev target. Build only and
-Status are also tasks. Saving a file does not deploy it. Compiler diagnostics
-appear in the Problems panel.
-
-Use `-Module` to select a source unit or installed name. For example,
-`-Module MainMenu` selects Main Menu and Prompt; `-Module 'Main Menu'`
-selects only that configured module. `-Redeploy` deliberately resends selected
-packages even when their hashes were previously acknowledged.
-
-The wrapper calls `cross-build/Build-Deploy.ps1`; there is one compiler and
-deployment engine. Direct engine commands remain available, including
-`-BuildOnly`. Targets are defined in `cross-build/targets.json`.
+Module names have one wrinkle. `MainMenu` is a Pascal source unit that
+supplies both **Main Menu** and **Prompt**. Use `-Module MainMenu` if you
+want both installed, or `-Module 'Main Menu'` for just the one that Finder
+lists under that name. Target settings live in `cross-build/targets.json`.
+The command-line wrapper and VS Code tasks both use
+`cross-build/Build-Deploy.ps1`, which also accepts `-BuildOnly` directly.
 
 ## What is checked
 
-Content hashes cover source, shared includes, resources and build tools.
-A local manifest tracks build artifacts and acknowledged destination packages.
-Each receiver session takes one inventory snapshot on its first CHECK, so a
-full deployment does not repeatedly walk the entire Finder folder tree.
-A missing stock module is restored to its catalogued relative folder. INSTALL
-checks current paths again before replacing files. Leave the module folder
-alone during a deployment; a later manual change requires a new session.
+Suppose you took a snapshot on Monday, updated a module on Tuesday and
+restored Monday's disk on Wednesday. Windows still remembers Tuesday's
+successful install, and Finder still has a file with the right name. To put
+the version you built back on the restored board, add `-Redeploy` to the
+deployment command. Use it for the same reason if you've replaced a module
+by hand in Finder.
 
-The guest check establishes **presence**, not a cryptographic comparison of
-installed contents. If a guest file was replaced manually or a VM restored from
-a snapshot, use `-Redeploy`. Status does not claim that the guest is online.
+Ordinarily the build tracks changes to Pascal, shared includes, resources
+and build tools by checksum. It records each package a destination has
+acknowledged. For a deployment, the receiver also looks through the Mac's
+module folders for the installed names. This catches a missing module even
+when Windows remembers installing it. The receiver checks file presence
+without reading back the installed file's contents.
 
-The receiver verifies the target BBS is stopped, downloads and unpacks each
-package, checks its filename/type/creator, rechecks the BBS before replacement,
-backs up the previous Finder file with both forks, installs and acknowledges.
-A single host listener spans checks, installations and DONE. Errors/timeouts
-stop the session; the receiver attempts bounded helper shutdown. Investigate
-`Deploy Receiver:receiver-error.txt` and `session.txt` before retrying.
+Leave Finder's module folders alone during the install. The receiver lists
+them once per session and rechecks the destination path before replacing
+each file. If it finds two copies with the same name, the batch stops so
+you can sort them out in Finder. A missing stock module goes back in
+its usual folder.
+
+The receiver checks that the BBS is closed, unpacks the download and checks
+the Mac filename, type and creator. It checks the BBS again just before it
+moves the old Finder file, both forks intact, into **Module Rollback**.
+If the replacement move fails and the old file is available there, the
+receiver moves it back. Windows records the new package after the receiver
+confirms installation.
+If a job fails or times out, the batch stops. Check `receiver-error.txt`
+and `session.txt` inside the guest's **Deploy Receiver** folder before trying
+again, and make sure URL Access Scripting has quit.
+
+### If the watchdog is running
+
+Deploy holds the local watchdog's maintenance lock until the command ends,
+so you can close the BBS while the receiver has work to do. By default,
+the lock goes in `%ProgramData%\PublicAddressVM`. If you installed a
+second VM service for testing, give it its own ports and disk, then set
+`watchdogDirectory` in each corresponding target to that service's runtime
+directory. For a service named `PAReduxTest`, the JSON entry is
+`"watchdogDirectory": "%ProgramData%\\PAReduxTest"`. The wrapper expands
+the environment variable when it opens the lock.
 
 ## Keep local settings
 
-Module resources can contain menus and preferences. Deploy installs the
-packaged settings unless destination overrides have been captured. Rollback
-copies preserve the old file, but do not automatically merge its settings.
+If you've spent an evening getting your menus just right, capture the module's
+settings before the next install. Public Address keeps some menus and
+preferences in the module's resource fork, so replacing that file also
+replaces those settings. The rollback copy keeps the previous file handy,
+but a new build needs its own copy of your changes.
 
-After editing a module's preferences in the guest, export its MacBinary or
-resource fork and capture its differences before another deployment:
+Export the customized module from the Mac as MacBinary, or export its resource
+fork. In the command below, substitute the paths to the stock package from
+your build and the export from the guest. For the last argument, use the
+target's `settingsDirectory` and the installed module's name followed by
+`.json`.
 
 ```powershell
 $paPython = "$env:LOCALAPPDATA/PublicAddressBBS/toolchains/mpw-windows/python/python.exe"
 & $paPython -B cross-build/mpw/site_resources.py capture <built.bin> <guest-export.bin> <settings-directory/module.json>
 ```
 
-Use the target's `settingsDirectory` from targets.json. Dev and Prod overrides
-are separate and excluded from Git. Overrides affect passive resources only;
-executable code always comes from the Pascal build.
+On the next deployment the wrapper applies those resource changes to that
+board's package. Dev and Prod can have different menus even when they run
+the same compiled Pascal. Their saved settings stay in their separate local
+directories outside Git.
 
 ## Host release
 
-The release settings are in `cross-build/host-release.json`. To build the
-Public Address Redux application from preserved v1.0b4d6 forks:
+Use `Deploy` when the change lives in a module. To update the version on
+the Public Address splash, edit `version` in `cross-build/host-release.json`.
+The `year` field sets the splash date and the year under the Redux credit.
+Build the application from the preserved **v1.0b4d6** data and resource
+forks each time. The resource argument can also be its AppleDouble companion.
 
 ```powershell
 .\build.ps1 Host -HostDataFork <original.data> -HostResourceFork <original.rsrc>
 ```
 
-The resource input can also be an AppleDouble companion. The result is
-`cross-build/out/host/Public Address.bin`, containing both executable forks,
-the release splash and Finder version metadata. Extract the original forks
-from your preserved application; do not use the output of an earlier release
-as input. The current artwork is for 2026 with the Limping Ninja Redux credit.
-For another minor release, change `version` in the JSON and rebuild; `year`
-controls both the splash date and the year below the Redux credit.
-
-This packages the original host with authorized branding changes; it does
-not compile recovered host source. Module Pascal compilation is unchanged.
-Stop the target BBS, preserve its previous application, and unpack the complete
-MacBinary file into its application directory. Keep Files and Modules intact.
-Normal `Deploy` installs modules and does not replace the host application.
-
-On a local VM with the optional Windows watchdog installed, guest deployment
-holds a maintenance lease until it finishes, so intentional BBS downtime does
-not trigger recovery. Receivers still launch manually after the host listener.
-
-The default watchdog runtime directory is `%ProgramData%\PublicAddressVM`.
-For a separately named VM service, add `watchdogDirectory` to its target in
-`cross-build/targets.json`, using that service's runtime directory (for example,
-`"watchdogDirectory": "%ProgramData%\\PAReduxTest"`). Environment variables
-are expanded before acquiring the lease. Give every separate VM its own ports,
-disk and watchdog directory so a test deployment cannot pause the production
-watchdog.
+The output is `cross-build/out/host/Public Address.bin`, a MacBinary copy
+of the original host with the updated splash and Finder version. Quit the
+target BBS, save its current application somewhere you can find it again,
+and expand the new one into its place. Its existing `Files` and `Modules`
+folders belong to the board and stay where they are.
 
 ## Tests
 
-Use Python 3.10+ with Unicorn 2.1.4 for module execution comparisons.
-`cross-build/tests` contains current regression fixtures; original/rebuilt
-tests need the corresponding locally extracted v1.0b4d6 distribution.
-Packaging and deployment protocol tests use temporary fixtures and do not
-require a running Mac. See [the test guide](../cross-build/tests/README.md).
+Packaging and receiver tests use temporary fixtures and run without a Mac.
+To compare rebuilt modules with the originals, you'll need the extracted
+v1.0b4d6 distribution, Python 3.10 or later, and Unicorn 2.1.4.
+[Running the tests](../cross-build/tests/README.md)
