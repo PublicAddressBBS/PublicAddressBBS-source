@@ -7,9 +7,7 @@ installation and comparison with the maintained Pascal builds.
 - Size: 986,948 bytes
 - SHA-256: `fd6f2087009736aee5a8290a6ddd0f797f197845ac538df6c19cc35f9ccac4d4`
 
-Expand it with a compatible StuffIt expander inside your own Mac OS guest.
-Follow the [setup guide](../docs/COMPILING.md) to install it and deploy the
-current Pascal modules. Original copyright notices and distribution terms apply.
-
-This is the stock archive, not an export of the development or production BBS.
-No configured VM image or personal BBS data is included.
+For a board you plan to run, start with Redux v1.1. This archive is handy
+when you want to see how the original worked. Expand it with StuffIt inside
+Mac OS. Original copyright notices and distribution terms apply.
+[Public Address Redux downloads](https://github.com/PublicAddressBBS/PublicAddressBBS/releases)

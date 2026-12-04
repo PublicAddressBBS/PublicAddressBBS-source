@@ -1,15 +1,16 @@
 # Public Address BBS Source
 
-Pascal modules for **Public Address v1.0b4d6**, built on Windows for classic Mac
-OS. This is the supported version for both development and production.
-The source covers all 52 distinct stock implementations across 62 module files.
-No configured guest image is distributed with this repository. To run the BBS,
-set up your own Mac OS 9 guest and install the included
-[v1.0b4d6 distribution](archives/README.md).
+You've made a call. Now give the board something new to say. Start with a
+small change in Pascal, send it to Dev, and call in to see it for yourself.
+
+These are the maintained modules and Windows build tools for Public Address
+Redux. Both boards use the **v1.0b4d6** host interface. If you're setting up
+your first board, start with the StuffIt download or prepared QEMU image.
+[Public Address Redux downloads](https://github.com/PublicAddressBBS/PublicAddressBBS/releases)
 
 ## Build
 
-Set up the Windows tools once:
+Set up the Windows tools from the repository root:
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\cross-build\Install-DevEnvironment.ps1
@@ -23,15 +24,14 @@ Edit Pascal in `modules/ported`, then use the repository's terminal:
 ./build.ps1 Deploy
 ```
 
-The build configuration defaults to a destination named Dev. Configure that
-destination for your own guest before deploying. Add `-Target prod` for production or
-`-Module ChatRoom` to select a module. **Ctrl+Shift+B** builds and deploys to Dev.
-Saving a file alone does not deploy it.
+Point Dev at your guest before deploying. Use `-Module ChatRoom` to try just
+that module or **Ctrl+Shift+B** in VS Code to build and deploy to Dev. After
+you've called Dev and tried the change, use `-Target prod` when you're ready
+to send it to the caller-facing board.
 
-Deploy checks your configured guest for missing modules and sends changed or missing files.
-Wait for Deploy to start its listener, then stop the destination BBS and start
-its matching receiver. Wait for completion, then restart the BBS. The receiver
-is started manually for each batch.
+Wait for Deploy to say it's listening. Quit the destination BBS, open its
+receiver on the Mac, and restart the board when the install finishes.
+Call back in to try your change.
 
 ## Start here
 
@@ -48,5 +48,3 @@ is started manually for each batch.
 it is not built or supported as a second version.
 
 Original copyright notices remain with the recovered sources and distribution.
-VM disks, personal BBS data and detailed preservation records stay outside this
-repository.

@@ -2,8 +2,8 @@
 
 Supported host: **Public Address v1.0b4d6**. The 56 current Pascal entry units
 produce 62 stock module files, representing 52 distinct original implementations.
-All packages use the same build engine. Historical restoration records live in
-the local preservation archive; this catalog describes maintained source.
+Build any of these with `./build.ps1 Build -Module <name>`. Use the source
+unit or installed module name to pick the one you want.
 
 UseModem serial success paths have mocked executable coverage, not physical
 modem acceptance. See [the FAQ](docs/FAQ.md) for interface and validation scope.

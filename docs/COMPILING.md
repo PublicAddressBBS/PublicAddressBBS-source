@@ -1,9 +1,8 @@
 # Building and deploying
 
-Public Address **v1.0b4d6** is the only supported host. Dev and Prod are destination
-names for separate installations you configure, not supplied virtual machines.
-The Windows build uses MPW Pascal and keeps
-Mac resource forks and Finder metadata in MacBinary packages.
+Build a module on Windows, send it to Dev, and make a call to see what
+changed. Redux uses the **v1.0b4d6** host interface. The Windows build uses
+MPW Pascal and packages modules as MacBinary files for the Mac.
 
 ## Windows setup
 
@@ -19,24 +18,26 @@ then builds locally. The guest need not be running. Generated files go under
 
 ## Fresh Mac OS 9 guest
 
-Expand the included [PA-BBSv1.0b4d6.sit](../archives/PA-BBSv1.0b4d6.sit)
-with a compatible StuffIt expander in your guest. Install the distribution in
-either of these locations:
+The prepared QEMU environment comes with both boards and receivers. If you
+already have a Mac OS 9 guest, expand the Redux StuffIt download inside it.
+[Public Address Redux downloads](https://github.com/PublicAddressBBS/PublicAddressBBS/releases)
+
+Put the board you want to deploy to in one of these locations:
 
 - `Desktop:PublicAddress:Dev:`
 - `Desktop:PublicAddress:Prod:`
 
 The host application and `Modules` folder must be directly inside that folder.
-The original BBS distribution is included; Mac OS media and a VM image are not.
 Configure a MacTCP/Telnet port in Public Address for terminal access. Dev and
 Prod must use distinct listening ports if you run both simultaneously.
 The reference Windows launcher forwards `localhost:5555` to guest port 5555 for
 Dev and `localhost:2323` to guest port 23 for Prod. Configure those guest ports
-with matching QEMU forwards. The portable launcher/service package is still
-being prepared; see [Running Your BBS](https://github.com/PublicAddressBBS/PublicAddressBBS/blob/main/running-your-bbs.md)
-in the distribution repository.
+with matching QEMU forwards. For the Windows launcher and service setup, see
+[Running Your BBS](https://github.com/PublicAddressBBS/PublicAddressBBS/blob/main/running-your-bbs.md).
 
-Generate the receiver source and setup page on Windows:
+Use the matching receiver included with the QEMU image. If you're setting up
+your own guest or changing broker addresses, generate receiver source on
+Windows:
 
 ```powershell
 ./cross-build/Prepare-Guest.ps1 -Target local-dev

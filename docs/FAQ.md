@@ -2,9 +2,10 @@
 
 ## Which version is supported?
 
-**Public Address v1.0b4d6**, the newest recovered distribution in this project.
-Both Dev and Prod use it. The older v0.9b9 Rev A source in `modules/original`
-is retained as an explicitly outdated reference, not a supported build target.
+**Public Address Redux v1.1** is the download to run. Both Dev and Prod use
+the **v1.0b4d6** host interface, the newest recovered version. If you're
+writing a module, start in `modules/ported`. The older v0.9b9 Rev A source
+in `modules/original` is there for historical reference.
 
 ## How did older source become current Pascal?
 
@@ -20,9 +21,8 @@ of every possible behavior. UseModem's serial success paths were checked with
 a modeled host and scripted peer; physical modem interoperability and its native
 preference UI were not exercised. Its preference callbacks were executed in tests.
 
-Detailed archaeology, intermediate pseudocode and deployment transcripts are
-kept locally. Git contains maintained Pascal, current resources and useful
-regression tools. It does not package archived executable modules as replacements.
+The build compiles the maintained Pascal against the current resources. The
+stock archive gives you the original modules if you want to compare behaviour.
 
 ## Is BBSHeaders.pas a complete v1.0b4d6 SDK?
 
@@ -54,9 +54,11 @@ by `packages.json`. Each output is compiled through the same build engine.
 
 ## How does a fresh guest get the receiver?
 
-Run `Prepare-Guest.ps1`, transfer its generated source into the Mac, then
+The prepared QEMU guest has both receivers on its desktop. For your own
+guest, use the ready-made MacBinary applets or generate matching source
+with `Prepare-Guest.ps1`. If you generate source, transfer it into the Mac, then
 compile/save it once in Mac OS 9 Script Editor as a stay-open application.
-The [build guide](COMPILING.md) gives the exact names and paths.
+[Receiver setup](https://github.com/PublicAddressBBS/PublicAddressBBS/blob/main/environment/readme.md#deploying-modules)
 
 The Windows host cannot start a receiver that is not running. The receiver
 initiates HTTP requests; a readiness handshake confirms its version, selected
@@ -93,10 +95,3 @@ rejects unrecognized artwork. It changes no machine instructions.
 Always build from the preserved original forks, not a previously branded
 output. Host installation is separate from module deployment and requires
 the target BBS to be stopped. Keep the previous application for rollback.
-
-## What stays historical?
-
-`modules/original` preserves the older source kit and notices. Local archives
-retain former helpers, analysis, full restoration notes and the previous Dev
-environment. Only current tools and interfaces belong in the active build tree.
-Removing historical files from the working tree does not rewrite Git history.
