@@ -1,4 +1,4 @@
-# Public Address BBS
+# Public Address BBS Source
 
 Pascal modules for **Public Address v1.0b4d6**, built on Windows for classic Mac
 OS. This is the supported version for both development and production.
@@ -29,11 +29,13 @@ destination for your own guest before deploying. Add `-Target prod` for producti
 Saving a file alone does not deploy it.
 
 Deploy checks your configured guest for missing modules and sends changed or missing files.
-Stop the destination BBS first. Start its receiver when the build asks, wait for
-completion, then restart the BBS. The receiver is started manually for each batch.
+Wait for Deploy to start its listener, then stop the destination BBS and start
+its matching receiver. Wait for completion, then restart the BBS. The receiver
+is started manually for each batch.
 
 ## Start here
 
+- [Running your BBS](https://github.com/PublicAddressBBS/PublicAddressBBS/blob/main/running-your-bbs.md) — installation and operation guide in the distribution repository
 - [Build, guest setup and deployment](docs/COMPILING.md)
 - [Supported version, SDK and recovery FAQ](docs/FAQ.md)
 - [Module source guide](modules/README.md)

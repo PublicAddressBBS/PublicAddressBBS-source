@@ -30,9 +30,11 @@ The host application and `Modules` folder must be directly inside that folder.
 The original BBS distribution is included; Mac OS media and a VM image are not.
 Configure a MacTCP/Telnet port in Public Address for terminal access. Dev and
 Prod must use distinct listening ports if you run both simultaneously.
-The included Windows launcher forwards `localhost:2324` to guest port 24 for
+The reference Windows launcher forwards `localhost:5555` to guest port 5555 for
 Dev and `localhost:2323` to guest port 23 for Prod. Configure those guest ports
-when using that launcher; other emulators need equivalent network forwards.
+with matching QEMU forwards. The portable launcher/service package is still
+being prepared; see [Running Your BBS](https://github.com/PublicAddressBBS/PublicAddressBBS/blob/main/running-your-bbs.md)
+in the distribution repository.
 
 Generate the receiver source and setup page on Windows:
 
@@ -82,8 +84,8 @@ Changed packages, never-acknowledged packages and missing modules are deployed.
 Duplicate installed names stop the batch rather than choosing arbitrarily.
 
 1. Save your Pascal changes.
-2. Stop the destination BBS.
-3. Run Deploy. When it asks, manually open the matching guest receiver.
+2. Run Deploy and wait for the host listener to start.
+3. Stop the destination BBS, then manually open the matching guest receiver.
 4. Wait for installation acknowledgements and deployment completion.
 5. Confirm the receiver and URL Access Scripting have exited, then start the BBS.
 
