@@ -159,9 +159,24 @@ if ($destination.transport -eq 'folder') {
 $mutex = [Threading.Mutex]::new($false, 'Local\PublicAddressBBS.BuildDeploy')
 $locked = $false
 $listener = $null
+$watchdogLease = $null
 try {
     try { $locked = $mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $locked = $true }
     if (!$locked) { throw 'A Public Address build or deployment is already running' }
+    # On a monitored local VM, intentional guest downtime must not trigger
+    # recovery during deployment. The OS releases this lease even on a crash.
+    $watchdogRoot = Join-Path $env:ProgramData 'PublicAddressVM'
+    if (!$BuildOnly -and !$StatusOnly -and $destination.transport -eq 'guest-http' -and
+        (!$destination.listenAddress -or $destination.listenAddress -eq '127.0.0.1') -and (Test-Path "$watchdogRoot/watchdog-installed")) {
+        $leaseDeadline = [DateTime]::UtcNow.AddSeconds(30)
+        while (!$watchdogLease) {
+            try { $watchdogLease = [IO.File]::Open("$watchdogRoot/deployment.lock", 'OpenOrCreate', 'ReadWrite', 'None') }
+            catch [IO.IOException] {
+                if ([DateTime]::UtcNow -ge $leaseDeadline) { throw 'Watchdog recovery is active; retry deployment after it finishes' }
+                Start-Sleep -Milliseconds 250
+            }
+        }
+    }
     $statePath = Join-Path $PSScriptRoot 'out/build-state.json'
     New-Item -ItemType Directory -Path (Split-Path -Parent $statePath) -Force | Out-Null
     $state = @{ built = @{}; deployed = @{} }
@@ -315,6 +330,7 @@ try {
     if ($listener) { Publish-Module -Complete }
 } finally {
     if ($listener) { $listener.Stop() }
+    if ($watchdogLease) { $watchdogLease.Dispose() }
     if ($locked) { $mutex.ReleaseMutex() }
     $mutex.Dispose()
 }

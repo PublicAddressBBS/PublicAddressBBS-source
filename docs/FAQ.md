@@ -75,19 +75,24 @@ receiver launch explicit rather than requiring an always-running guest agent.
 Bootstrap source generation, change detection, missing-file recovery, packaging,
 rollback and installation acknowledgements are automated.
 
-## What is the Redux splash credit?
+## How is the Redux host version updated?
 
-The optional host artwork update adds `Redux by: Limping Ninja` and `2026`
-between the original copyright and acknowledgements. Original credits and
-artwork remain intact. This is an intentional cosmetic addition, not recovered
-original behavior. The stock distribution archive remains unchanged.
+The application remains **Public Address**. The Redux release displays
+`(2026) v1.1`, with `Redux by: Limping Ninja` and `2026` between the original
+copyright and acknowledgements. Original credits and artwork remain intact.
+These are intentional display and Finder metadata changes. The underlying
+host and module ABI remain based on v1.0b4d6; the stock archive stays unchanged.
 
-Maintainers can reproduce the picture-resource change with
-`cross-build/mpw/brand_host.py <original-resource-fork> <new-resource-fork>`.
-It also accepts an AppleDouble resource companion. The output is a resource
-fork, not an application: host installation must preserve the application's
-data fork and all other resources, with the target BBS stopped. Normal module
-deployment does not replace the host application.
+`cross-build/host-release.json` holds the release version. Run `build.ps1 Host`
+with the original application's data and resource forks to produce a full
+MacBinary application; see [the build instructions](COMPILING.md#host-release).
+The build updates the picture, both original version-drawing paths, and Finder
+version resources together. It validates the expected baseline fields and
+rejects unrecognized artwork. It changes no machine instructions.
+
+Always build from the preserved original forks, not a previously branded
+output. Host installation is separate from module deployment and requires
+the target BBS to be stopped. Keep the previous application for rollback.
 
 ## What stays historical?
 

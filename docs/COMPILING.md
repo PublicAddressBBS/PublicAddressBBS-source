@@ -139,6 +139,33 @@ Use the target's `settingsDirectory` from targets.json. Dev and Prod overrides
 are separate and excluded from Git. Overrides affect passive resources only;
 executable code always comes from the Pascal build.
 
+## Host release
+
+The release settings are in `cross-build/host-release.json`. To build the
+Public Address Redux application from preserved v1.0b4d6 forks:
+
+```powershell
+.\build.ps1 Host -HostDataFork <original.data> -HostResourceFork <original.rsrc>
+```
+
+The resource input can also be an AppleDouble companion. The result is
+`cross-build/out/host/Public Address.bin`, containing both executable forks,
+the release splash and Finder version metadata. Extract the original forks
+from your preserved application; do not use the output of an earlier release
+as input. The current artwork is for 2026 with the Limping Ninja Redux credit.
+For another minor release, change `version` in the JSON and rebuild; `year`
+controls both the splash date and the year below the Redux credit.
+
+This packages the original host with authorized branding changes; it does
+not compile recovered host source. Module Pascal compilation is unchanged.
+Stop the target BBS, preserve its previous application, and unpack the complete
+MacBinary file into its application directory. Keep Files and Modules intact.
+Normal `Deploy` installs modules and does not replace the host application.
+
+On a local VM with the optional Windows watchdog installed, guest deployment
+holds a maintenance lease until it finishes, so intentional BBS downtime does
+not trigger recovery. Receivers still launch manually after the host listener.
+
 ## Tests
 
 Use Python 3.10+ with Unicorn 2.1.4 for module execution comparisons.
