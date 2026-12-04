@@ -168,6 +168,14 @@ On a local VM with the optional Windows watchdog installed, guest deployment
 holds a maintenance lease until it finishes, so intentional BBS downtime does
 not trigger recovery. Receivers still launch manually after the host listener.
 
+The default watchdog runtime directory is `%ProgramData%\PublicAddressVM`.
+For a separately named VM service, add `watchdogDirectory` to its target in
+`cross-build/targets.json`, using that service's runtime directory (for example,
+`"watchdogDirectory": "%ProgramData%\\PAReduxTest"`). Environment variables
+are expanded before acquiring the lease. Give every separate VM its own ports,
+disk and watchdog directory so a test deployment cannot pause the production
+watchdog.
+
 ## Tests
 
 Use Python 3.10+ with Unicorn 2.1.4 for module execution comparisons.

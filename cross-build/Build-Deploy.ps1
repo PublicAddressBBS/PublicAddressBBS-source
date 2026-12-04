@@ -165,7 +165,9 @@ try {
     if (!$locked) { throw 'A Public Address build or deployment is already running' }
     # On a monitored local VM, intentional guest downtime must not trigger
     # recovery during deployment. The OS releases this lease even on a crash.
-    $watchdogRoot = Join-Path $env:ProgramData 'PublicAddressVM'
+    $watchdogRoot = if ($destination.watchdogDirectory) {
+        [Environment]::ExpandEnvironmentVariables($destination.watchdogDirectory)
+    } else { Join-Path $env:ProgramData 'PublicAddressVM' }
     if (!$BuildOnly -and !$StatusOnly -and $destination.transport -eq 'guest-http' -and
         (!$destination.listenAddress -or $destination.listenAddress -eq '127.0.0.1') -and (Test-Path "$watchdogRoot/watchdog-installed")) {
         $leaseDeadline = [DateTime]::UtcNow.AddSeconds(30)

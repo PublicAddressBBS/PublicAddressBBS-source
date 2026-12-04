@@ -1,8 +1,12 @@
 """Real engine HTTP tests on isolated ports; never connects to the guest."""
-import hashlib, http.client, json, pathlib, shutil, socket, subprocess, sys, time
+import hashlib, http.client, json, os, pathlib, shutil, socket, subprocess, sys, time
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 OUT = ROOT / '.pa-local/receiver-tests'
 OUT.mkdir(parents=True, exist_ok=True)
+WATCHDOG = OUT / 'isolated-watchdog'
+WATCHDOG.mkdir(exist_ok=True)
+(WATCHDOG / 'watchdog-installed').write_text('1')
+os.environ['PA_TEST_WATCHDOG'] = str(WATCHDOG)
 catalog = json.loads(subprocess.check_output([sys.executable, '-B', str(ROOT / 'cross-build/mpw/instances.py'), '--host', 'v1.0b4d6']))
 selected = {m['name']: m for m in catalog if m['unit'] in ('TextFile', 'MsgNewScan')}
 assert len(selected) == 2
@@ -14,7 +18,7 @@ def config_for(label):
         port = reserve.getsockname()[1]
     target = 'receiver-test-' + label
     path = OUT / (label + '.json')
-    path.write_text(json.dumps({'activeTarget': target, 'targets': {target: {'transport': 'guest-http', 'port': port, 'hostVersion': 'v1.0b4d6', 'timeoutSeconds': 2}}}))
+    path.write_text(json.dumps({'activeTarget': target, 'targets': {target: {'transport': 'guest-http', 'port': port, 'hostVersion': 'v1.0b4d6', 'timeoutSeconds': 2, 'watchdogDirectory': '%PA_TEST_WATCHDOG%'}}}))
     return path, target, port
 
 def run_case(mode, config=None):
@@ -41,6 +45,12 @@ def run_case(mode, config=None):
                     raise AssertionError('engine did not listen: ' + process.communicate()[0])
                 time.sleep(.05)
         assert get('/ready/v2/wrong-target/stopped')[0] == 404
+        # Test the real OS lease, including environment expansion, without
+        # pausing or accessing the installed production watchdog directory.
+        lease = WATCHDOG / 'deployment.lock'
+        assert lease.is_file(), 'custom watchdog lease was not created'
+        probe = "try {$f=[IO.File]::Open('" + str(lease).replace("'", "''") + "','Open','ReadWrite','None');$f.Dispose();exit 9} catch [IO.IOException] {exit 0}"
+        assert subprocess.run([shutil.which('pwsh'), '-NoProfile', '-Command', probe], capture_output=True).returncode == 0, 'deployment did not hold exclusive maintenance lease'
         seen, checked = [], []
         if mode != 'readiness-timeout':
             assert get('/ready/v2/' + target + '/stopped') == (200, b'READY|2')
@@ -84,6 +94,8 @@ def run_case(mode, config=None):
             assert phrase in output, output
         with socket.socket() as probe:
             assert probe.connect_ex(('127.0.0.1', port)) != 0, 'listener leaked'
+        unlock = "$f=[IO.File]::Open('" + str(lease).replace("'", "''") + "','Open','ReadWrite','None');$f.Dispose()"
+        assert subprocess.run([shutil.which('pwsh'), '-NoProfile', '-Command', unlock], capture_output=True).returncode == 0, 'maintenance lease leaked'
         results.append({'case': mode, 'pass': True, 'checked': checked, 'installed': seen})
         return config
     finally:
