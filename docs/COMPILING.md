@@ -1,8 +1,9 @@
 # Building and deploying
 
-Build a module on Windows, send it to Dev, and make a call to see what
-changed. Redux uses the **v1.0b4d6** host interface. The Windows build uses
-MPW Pascal and packages modules as MacBinary files for the Mac.
+You can work on a Public Address module in your Windows editor and build
+it there with MPW Pascal. The build produces a MacBinary package with the
+code and resources the Mac needs. Install it on your Dev board to see the
+change in a caller session. Redux uses the **v1.0b4d6** host interface.
 
 ## Windows setup
 
@@ -78,17 +79,21 @@ receiver must be replaced using the setup steps above.
 ./build.ps1 Deploy -Target prod -Module ChatRoom
 ```
 
-Status is offline: it reports source/package changes and the last successful
-deployment. Build compiles without contacting the guest. Deploy builds first,
-then checks the live guest for selected modules before deciding which to send.
-Changed packages, never-acknowledged packages and missing modules are deployed.
-Duplicate installed names stop the batch rather than choosing arbitrarily.
+`Status` shows what needs a build and what the receiver last acknowledged.
+`Build` compiles and packages your modules, so you can do either from Windows
+while the Mac is off. When you're ready to install, `Deploy` builds the selected
+modules and asks the receiver what's installed. It sends packages that have
+changed, are missing from the guest, or haven't been acknowledged before.
+If two installed files share a module name, resolve the duplicate before
+retrying the deployment.
 
 1. Save your Pascal changes.
-2. Run Deploy and wait for the host listener to start.
-3. Stop the destination BBS, then manually open the matching guest receiver.
-4. Wait for installation acknowledgements and deployment completion.
-5. Confirm the receiver and URL Access Scripting have exited, then start the BBS.
+2. Run Deploy and wait for `Host listening on port` in the Windows terminal.
+3. Quit the BBS you're updating, then open **PA Module Receiver** for Dev
+   or **PA Prod Receiver** for Prod. The receiver connects to Windows and
+   needs the BBS closed while it replaces files.
+4. Once Deploy finishes and the receiver and URL Access Scripting have exited,
+   reopen the BBS and call in to check the change.
 
 In VS Code, Ctrl+Shift+B runs Deploy for the default Dev target. Build only and
 Status are also tasks. Saving a file does not deploy it. Compiler diagnostics

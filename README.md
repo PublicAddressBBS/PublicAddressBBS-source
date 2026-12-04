@@ -1,41 +1,51 @@
 # Public Address BBS Source
 
-You've made a call. Now give the board something new to say. Start with a
-small change in Pascal, send it to Dev, and call in to see it for yourself.
+The Pascal modules here handle what your callers see and do in Public Address
+Redux, from the login prompt to the chat room. The Windows build tools let you
+change those modules and try them out on your Dev board before putting them
+into service on Prod. Both boards use the **v1.0b4d6** host interface.
 
-These are the maintained modules and Windows build tools for Public Address
-Redux. Both boards use the **v1.0b4d6** host interface. If you're setting up
-your first board, start with the StuffIt download or prepared QEMU image.
+If you're setting up your first board, the releases have a StuffIt archive
+for an existing Mac OS 9 installation and a prepared QEMU image for Windows.
 [Public Address Redux downloads](https://github.com/PublicAddressBBS/PublicAddressBBS/releases)
 
-## Build
+## Build and try a module
 
-Set up the Windows tools from the repository root:
+From the repository root, run the Windows setup script to install the Pascal
+toolchain and check that it can build the modules.
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\cross-build\Install-DevEnvironment.ps1
 ```
 
-Edit Pascal in `modules/ported`, then use the repository's terminal:
+For a first change, try editing a line in `ShowHelp` in
+[`ChatRoom.p`](modules/ported/ChatRoom.p). It's easy to check from a terminal
+because you can open ChatRoom and type `/help` as soon as you're logged in.
+From PowerShell 7, you can see what's changed, build the selected module on
+its own, or build and send it to Dev.
 
 ```powershell
 ./build.ps1 Status
-./build.ps1 Build
-./build.ps1 Deploy
+./build.ps1 Build -Module ChatRoom
+./build.ps1 Deploy -Target local-dev -Module ChatRoom
 ```
 
-Point Dev at your guest before deploying. Use `-Module ChatRoom` to try just
-that module or **Ctrl+Shift+B** in VS Code to build and deploy to Dev. After
-you've called Dev and tried the change, use `-Target prod` when you're ready
-to send it to the caller-facing board.
+If you're using the prepared QEMU image, the Dev receiver is already on the
+Mac desktop. For your own guest, set up the receiver to match the Dev target
+before running Deploy. In VS Code, **Ctrl+Shift+B** runs Deploy for the
+configured default target, which is Dev in a fresh checkout.
+[Build and deployment setup](docs/COMPILING.md#fresh-mac-os-9-guest)
 
-Wait for Deploy to say it's listening. Quit the destination BBS, open its
-receiver on the Mac, and restart the board when the install finishes.
-Call back in to try your change.
+When PowerShell reports `Host listening on port`, quit **Public Address Dev**
+and open **PA Module Receiver** on the Mac. The receiver connects to the
+waiting Windows process and installs the module while the board is closed.
+Once Deploy finishes and the receiver has quit, reopen Dev and check
+`/help` over Telnet. If you're happy with what you see there, use
+`-Target prod` and **PA Prod Receiver** to install the same module on Prod.
 
 ## Start here
 
-- [Running your BBS](https://github.com/PublicAddressBBS/PublicAddressBBS/blob/main/running-your-bbs.md) — installation and operation guide in the distribution repository
+- [Running Your BBS](https://github.com/PublicAddressBBS/PublicAddressBBS/blob/main/running-your-bbs.md)
 - [Build, guest setup and deployment](docs/COMPILING.md)
 - [Supported version, SDK and recovery FAQ](docs/FAQ.md)
 - [Module source guide](modules/README.md)
