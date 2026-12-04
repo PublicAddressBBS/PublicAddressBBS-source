@@ -39,9 +39,15 @@ off until you're ready to install your change.
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\cross-build\Install-DevEnvironment.ps1
 ```
 
-For a compile check, use `./build.ps1 Build -Module ChatRoom` in PowerShell 7.
-When you're ready to try the edit, boot the Mac that runs Dev and use this
-command. Deploy takes care of the build as well.
+If you're working in **VS Code**, open this repository as a folder and save
+your edit. When you're ready to try it on the board, boot the Mac and press
+**Ctrl+Shift+B**. That runs the **Public Address: Build and deploy** task
+(`./build.ps1 Deploy`) for the configured target, which defaults to Dev.
+It checks the full module set, so other changed or missing modules can go
+along with ChatRoom.
+
+To send just ChatRoom to Dev, use the command below in PowerShell 7.
+For a compile check while the Mac is off, use `./build.ps1 Build -Module ChatRoom`.
 
 ```powershell
 ./build.ps1 Deploy -Target local-dev -Module ChatRoom
@@ -69,8 +75,7 @@ are in `modules/resources`. The old **v0.9b9 Rev A** kit is in
 `modules/original` for anyone who wants to follow the history.
 
 For day-to-day work, `./build.ps1 Status` shows which modules need a build
-or deployment. In VS Code, **Ctrl+Shift+B** runs Deploy for the configured
-target, which defaults to Dev. When you're ready to put a change on the
+or deployment. When you're ready to put a change on the
 board your callers use, the build guide covers the Prod receiver and how to
 keep your board's menu and preference settings.
 [Building and deploying](docs/COMPILING.md) · [Module interfaces and recovery FAQ](docs/FAQ.md)
