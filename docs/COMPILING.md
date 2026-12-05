@@ -22,7 +22,7 @@ in `cross-build/out`. Use PowerShell 7 for the build commands below.
 If you're using the prepared QEMU disk, both boards and their receivers
 are already in place. You can go straight to [Everyday commands](#everyday-commands).
 
-For your own guest, expand the Redux StuffIt archive inside Mac OS 9.
+For your own guest, expand the Public Address 1.1 StuffIt archive inside Mac OS 9.
 Put the host application and its `Modules` folder directly inside the
 appropriate board folder on the Mac desktop. Each board gets its own
 copy of the files. These are the defaults in the Windows launcher.
@@ -35,7 +35,7 @@ copy of the files. These are the defaults in the Windows launcher.
 Set the socket in the board's MacTCP/Telnet port preferences and make sure
 the QEMU forwarding rule connects it to the Windows port in the same row.
 The operator's guide covers the first call and Windows service setup.
-[Public Address Redux downloads](https://github.com/PublicAddressBBS/PublicAddressBBS/releases) · [Running Your BBS](https://github.com/PublicAddressBBS/PublicAddressBBS/blob/main/running-your-bbs.md)
+[Public Address 1.1 downloads](https://github.com/PublicAddressBBS/PublicAddressBBS/releases) · [Running Your BBS](https://github.com/PublicAddressBBS/PublicAddressBBS/blob/main/running-your-bbs.md)
 
 ### Set up the receivers
 
@@ -158,8 +158,8 @@ so you can close the BBS while the receiver has work to do. By default,
 the lock goes in `%ProgramData%\PublicAddressVM`. If you installed a
 second VM service for testing, give it its own ports and disk, then set
 `watchdogDirectory` in each corresponding target to that service's runtime
-directory. For a service named `PAReduxTest`, the JSON entry is
-`"watchdogDirectory": "%ProgramData%\\PAReduxTest"`. The wrapper expands
+directory. For a service named `PATest`, the JSON entry is
+`"watchdogDirectory": "%ProgramData%\\PATest"`. The wrapper expands
 the environment variable when it opens the lock.
 
 ## Keep local settings
@@ -190,7 +190,7 @@ directories outside Git.
 
 Use `Deploy` when the change lives in a module. To update the version on
 the Public Address splash, edit `version` in `cross-build/host-release.json`.
-The `year` field sets the splash date and the year under the Redux credit.
+The `year` field sets the splash date and the year under Limping Ninja's credit.
 Build the application from the preserved **v1.0b4d6** data and resource
 forks each time. The resource argument can also be its AppleDouble companion.
 

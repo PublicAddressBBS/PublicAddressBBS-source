@@ -2,10 +2,16 @@
 
 ## Which version is supported?
 
-Run **Public Address Redux v1.1** on both Dev and Prod. If you're writing a
-module, the version to look for in the Pascal is **v1.0b4d6**. That's the
-newest classic host we recovered, and its module interface is the one Redux
-uses. You'll find the maintained source in `modules/ported`.
+This repository builds the modules for **Public Address 1.1**, the
+preservation edition you can run on both Dev and Prod. If you're writing
+a module, the version to look for in the Pascal is **v1.0b4d6**. That's
+the newest classic host we recovered. Its module interface is the one
+you'll find in `modules/ported`.
+
+Callers will find a few additions in 1.1. ChatRoom lists its commands
+when you type `/help`, the login can rotate through the sysop's welcome
+screens, and the ANSI main menu shows the keys for ChatRoom, Hier Browser
+and Feedback.
 
 ## How did older source become current Pascal?
 
@@ -57,7 +63,7 @@ own names and settings, but they both run code from `MainMenu.p`. The
 build compiles that unit once and packages it with each set of resources.
 
 The stock board shipped 52 distinct executable implementations. Some
-variants have their own Pascal entry unit. In Redux, **WelcomeText** has
+variants have their own Pascal entry unit. In 1.1, **WelcomeText** has
 one too, because the login can choose a numbered greeting. Five additional
 configured packages bring the 57 entry units up to 62 installed module
 files. The names and corresponding resource templates are in
@@ -85,12 +91,12 @@ the board needs, saves the files it replaces and reports back to Windows.
 It quits when the batch ends. To launch it remotely from cold, you'd need
 control of the emulator or another program already running on the Mac.
 
-## How is the Redux host version updated?
+## Where does the version on the splash screen come from?
 
 The release number belongs to the Public Address application. The splash
-still has the original art and credits, with `Redux by: Limping Ninja` and
-`2026` between the copyright and acknowledgements. Finder's version and
-the release on the splash come from `cross-build/host-release.json`.
+keeps the original art and credits. Limping Ninja's preservation credit
+appears between the copyright and acknowledgements. Finder's version
+and the release on the splash come from `cross-build/host-release.json`.
 
 For a new release, run `build.ps1 Host` with the original v1.0b4d6
 application's data and resource forks. It checks the original artwork

@@ -1,4 +1,4 @@
-# Public Address BBS Source
+# Public Address 1.1 (Preservation of Apple 68k/Classic)
 
 Colen Garoutte-Carson built Public Address out of modules. When a caller
 checks for mail, pages the sysop, or opens ChatRoom, the Mac hands
@@ -6,13 +6,13 @@ that job to the appropriate module. That's a pleasant arrangement for a
 sysop with a Pascal compiler. You can change how the chat room works
 without rebuilding the rest of the board.
 
-The surviving source kit predates the last recovered release of Public
-Address. For Redux we brought that Pascal up to the **v1.0b4d6** host and
-reconstructed the missing modules. You'll find the maintained source in
-[`modules/ported`](modules/ported/) and the Windows build tools here
-alongside it. If you'd like to run a board first, both the StuffIt download
+The surviving Pascal kit predates the last classic host we recovered,
+**v1.0b4d6**. For Public Address 1.1 we brought those sources up to that
+host and reconstructed the missing modules. You'll find the maintained
+source in [`modules/ported`](modules/ported/) and the Windows build tools
+here alongside it. If you'd like to run a board first, both the StuffIt download
 and the prepared Mac come with the modules installed.
-[Public Address Redux downloads](https://github.com/PublicAddressBBS/PublicAddressBBS/releases)
+[Public Address 1.1 downloads](https://github.com/PublicAddressBBS/PublicAddressBBS/releases) · [About Public Address 1.1 and 2.0](https://github.com/PublicAddressBBS)
 
 ## Put a change on the air
 
