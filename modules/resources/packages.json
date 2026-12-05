@@ -25,10 +25,6 @@
         "resources": "configured/Main menu text.rsrc"
       },
       {
-        "name": "WelcomeText",
-        "resources": "configured/WelcomeText.rsrc"
-      },
-      {
         "name": "Display Message",
         "resources": "configured/Display Message.rsrc"
       },

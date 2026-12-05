@@ -50,16 +50,17 @@ recovered for that part of the board. Keep its packing when you use it.
 Together these declarations cover the maintained modules. A complete
 replacement SDK header remains outside what we've recovered.
 
-## Why are there 52 implementations, 56 source units and 62 files?
+## Why do 57 Pascal entry units produce 62 module files?
 
 You'll see the reason in Finder. **Main Menu** and **Prompt** have their
 own names and settings, but they both run code from `MainMenu.p`. The
 build compiles that unit once and packages it with each set of resources.
 
-Across the stock board there are 52 distinct executable implementations.
-Some variants have separate Pascal entry units, which brings the source
-count to 56. Six more configured packages bring the number of installed
-module files to 62. The names and corresponding resource templates are in
+The stock board shipped 52 distinct executable implementations. Some
+variants have their own Pascal entry unit. In Redux, **WelcomeText** has
+one too, because the login can choose a numbered greeting. Five additional
+configured packages bring the 57 entry units up to 62 installed module
+files. The names and corresponding resource templates are in
 `modules/resources/packages.json` and `modules/resources/configured`.
 [Installed module list](../dev-newmodules.md)
 

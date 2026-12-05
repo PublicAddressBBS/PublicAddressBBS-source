@@ -1,6 +1,6 @@
 # Current module catalog
 
-Supported host: **Public Address v1.0b4d6**. The 56 current Pascal entry units
+Supported host: **Public Address v1.0b4d6**. The 57 current Pascal entry units
 produce 62 stock module files, representing 52 distinct original implementations.
 Build any of these with `./build.ps1 Build -Module <name>`. Use the source
 unit or installed module name to pick the one you want.
@@ -58,7 +58,7 @@ modem acceptance. See [the FAQ](docs/FAQ.md) for interface and validation scope.
 | SetUserFile | [SetUserFile.p](modules/ported/SetUserFile.p) | (root) |
 | ShowText | [ShowFile.p](modules/ported/ShowFile.p) | (root) |
 | Main menu text | [ShowFile.p](modules/ported/ShowFile.p) | (root) |
-| WelcomeText | [ShowFile.p](modules/ported/ShowFile.p) | (root) |
+| WelcomeText | [WelcomeText.p](modules/ported/WelcomeText.p) | (root) |
 | Display Message | [ShowFile.p](modules/ported/ShowFile.p) | Message Base Modules |
 | MsgHelp | [ShowFile.p](modules/ported/ShowFile.p) | Message Base Modules |
 | ShowStats | [ShowStats.p](modules/ported/ShowStats.p) | (root) |

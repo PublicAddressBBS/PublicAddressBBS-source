@@ -19,13 +19,15 @@ SPECS = c.specifications()[0] | {
     0x2a8//4: ('resetreport', ['pointer'], ''),
     0x2ac//4: ('reportposition', ['pointer','pointer','pointer'], ''),
 }
-PROBE = b'\x0cAuto-sensing ANSI...   \x1b[6n\b\b\b   \b\b\b'
+STOCK_PROBE = b'\x0cAuto-sensing ANSI...   \x1b[6n\b\b\b   \b\b\b'
+REDUX_PROBE = STOCK_PROBE + b'\r\n'
 
 
 class SenseHost(c.Host):
     def __init__(self, compiled, *, entry=1, module=1, signature=0x0100b002):
         fork = c.package(ROOT/'cross-build/out/senseansi/SenseANSI.bin')[1] if compiled else ORIGINAL
         super().__init__(fork[b'XTRN',42].data, fork, SPECS)
+        self.expected_probe = REDUX_PROBE if compiled else STOCK_PROBE
         self.put(c.GLOBALS,signature)
         users = [self.reserve(4096) for _ in range(3)]
         self.put(c.GLOBALS+30,self.handle(b''.join(pack('>I',self.handle_at(u)) for u in users)))
@@ -84,7 +86,14 @@ def pair(action, **kwargs):
     result=[]
     for compiled in (False,True):
         h=SenseHost(compiled,**kwargs);action(h);result.append(h.observed())
-    assert result[0]==result[1],result
+    # The stock probe leaves the cursor after the status text. Redux starts
+    # the welcome on the following line; every other callback and state match.
+    stock_events, *stock_state = result[0]
+    stock_probe_event = ('sendansistring', [STOCK_PROBE, 1])
+    redux_probe_event = ('sendansistring', [REDUX_PROBE, 1])
+    expected_events = [redux_probe_event if event == stock_probe_event else event
+                       for event in stock_events]
+    assert result[1] == (expected_events, *stock_state), result
     return result[0]
 
 
@@ -103,8 +112,7 @@ def run():
                     assert h.events==[('popmodule',[])]
                     assert bytes(h.cpu.mem_read(h.state,6))==bytes(6)
                 else:
-                    assert h.events[0]==('sendansistring',[PROBE,1])
-                    assert h.events[1]==('resetreport',[True])
+                    assert h.events==[('sendansistring',[h.expected_probe,1]),('resetreport',[True])]
                     assert h.get(h.state,2)==1 and h.get(h.state+2)==1000
                 handle=h.get(h.slot);h.event(10)
                 assert h.get(h.slot)==handle,'Original does not clear the disconnected slot'

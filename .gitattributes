@@ -7,3 +7,5 @@
 *.sit binary
 /modules/original/** binary
 /modules/original/README.md text
+art/public-address-ansi/*.ans -text
+art/public-address-ansi/*.txt -text

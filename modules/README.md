@@ -31,8 +31,10 @@ more of the host's state, use the declarations recovered for that subsystem.
 
 In Finder, **Prompt** and **Main Menu** look like two different modules.
 Both use `MainMenu.p`, but each has its own settings. **WelcomeChain** uses
-`LogInChain.p` in much the same way. **Main menu text**, **WelcomeText**,
-**Display Message** and **MsgHelp** all use `ShowFile.p`.
+`LogInChain.p` in much the same way. **Main menu text**, **Display Message**
+and **MsgHelp** all use `ShowFile.p`. **WelcomeText** has its own Pascal
+entry point so it can choose a numbered greeting for each caller. Both
+entry points use `ShowFileCore.inc` for the file preferences and display.
 
 The build reads those names and their templates from
 `resources/packages.json` and `resources/configured/`. It compiles the

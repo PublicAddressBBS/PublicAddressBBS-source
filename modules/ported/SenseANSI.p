@@ -83,8 +83,10 @@ begin
             case state^^.phase of
                 0: if At(user,$356)^<>0 then PopModule(host^.procs)
                    else begin
+                       {Finish the status line after the cursor query and its cleanup,
+                        so a welcome screen can draw from the left margin.}
                        SendANSIString(concat(chr(12),'Auto-sensing ANSI...   ',chr(27),'[6n',
-                           chr(8),chr(8),chr(8),'   ',chr(8),chr(8),chr(8)),true,host^.procs);
+                           chr(8),chr(8),chr(8),'   ',chr(8),chr(8),chr(8),CR,LF),true,host^.procs);
                        state^^.started := TickCount;
                        ResetReport(PointerPtr(At(user,$E6E))^,host^.procs);
                        state^^.phase := 1
